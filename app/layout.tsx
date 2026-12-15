@@ -53,8 +53,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <main id="main-content" tabIndex={-1} className="flex-1">
           {children}
         </main>
-        <footer className="flex items-center gap-6">
+        <footer className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <strong className="mr-auto">planlyyy</strong>
+          <Link href="/tutorial">How it works</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </footer>

@@ -659,6 +659,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   const swText = await swRes.text();
   assert.ok(swText.includes("/offline.html"));
   assert.equal((await fetch(url + "/offline.html")).status, 200);
+  assert.equal((await fetch(url + "/tutorial")).status, 200);
   assert.equal((await fetch(url + "/privacy")).status, 200);
   assert.equal((await fetch(url + "/terms")).status, 200);
   assert.equal((await fetch(url + "/missing-route-404")).status, 404);
