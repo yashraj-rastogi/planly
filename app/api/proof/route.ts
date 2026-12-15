@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     )
       return denied();
     return Response.json(
-      { photo: await readPhoto(db, owner, proof.id, proof.mime) },
+      { photo: await readPhoto(db, owner, proof.id) },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch {

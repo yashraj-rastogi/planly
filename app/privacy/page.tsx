@@ -17,8 +17,7 @@ export default function Page() {
       on. Hidden task titles, proof photos on hidden tasks, original commitment
       wording, routines, backlog entries and reflections remain private to you.
       Your partner can open proof photos on visible tasks. Access expires 48
-      hours after upload. Private cloud storage schedules deletion after two
-      days. Processing may take longer, including for replaced photos. Unpairing
+      hours after upload. A daily job removes expired images from Firestore. Cleanup can take longer if delayed. Unpairing
       ends shared access. Archived plan records are retained until account
       deletion. Optional diagnostics send page paths and performance
       measurements to Vercel and error categories to Sentry. The providers

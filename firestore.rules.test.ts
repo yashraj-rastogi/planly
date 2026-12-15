@@ -31,6 +31,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
       stdio: "inherit",
       env: {
         ...process.env,
+        CRON_SECRET: "demo-only",
         NEXT_PUBLIC_FIREBASE_PROJECT_ID: "demo-planlyyy",
         FIREBASE_ADMIN_PROJECT_ID: "demo-planlyyy",
       },
@@ -669,6 +670,21 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   for (let i = 0; i < 22 && status !== 429; i++)
     status = (await api(limited.token, "join", { code: "bad" })).status;
   assert.equal(status, 429);
+  assert.equal((await fetch(url + "/api/cleanup")).status, 401);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const images = ctx.firestore().collection("proofImages");
+    assert.equal((await images.get()).size, 0);
+    await images.doc("expired").set({ expires: 0, photo: "test" });
+    await images
+      .doc("current")
+      .set({ expires: Date.now() + 60000, photo: "test" });
+    await assertFails(other.db.doc("proofImages/current").get());
+    const result = await fetch(url + "/api/cleanup", {
+      headers: { Authorization: "Bearer demo-only" },
+    });
+    assert.equal((await result.json()).photos, 1);
+    assert.equal((await images.doc("current").get()).exists, true);
+  });
   const manifestRes = await fetch(url + "/manifest.webmanifest");
   assert.equal(manifestRes.status, 200);
   const manifest = await manifestRes.json();

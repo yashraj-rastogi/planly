@@ -101,36 +101,6 @@ export async function POST(req: Request) {
       await sweep(db, uid, pairId);
       return Response.json({ ok: true });
     }
-    let uploaded: Awaited<ReturnType<typeof upload>> | undefined;
-    if (
-      action === "proof" &&
-      typeof data.proofPhoto === "string" &&
-      data.proofPhoto.length <= MAX_PROOF_DATA_URL_LENGTH &&
-      proofPhotoPattern.test(data.proofPhoto)
-    ) {
-      if (!valid(taskId)) fail(400, "Invalid task.");
-      const [owner, target, previous] = await db.getAll(
-        me,
-        tasks.doc(taskId),
-        receipt,
-      );
-      if (!previous.exists) {
-        if (
-          owner.get("pairId") !== pairId ||
-          target.get("ownerId") !== uid ||
-          target.get("status") !== "done"
-        )
-          fail(403, "Task unavailable.");
-        if (
-          data.score !== null &&
-          (!Number.isFinite(data.score) ||
-            data.score < 0 ||
-            data.score > 100000)
-        )
-          fail(400, "Invalid score.");
-        uploaded = await upload(db, uid, data.proofPhoto);
-      }
-    }
     const result = await db.runTransaction(async (tx) => {
       const [membership, profile, prior] = await tx.getAll(pair, me, receipt);
       if (
@@ -329,11 +299,19 @@ export async function POST(req: Request) {
           )
             fail(400, "Score must be between 0 and 100000.");
           const keep = proofPhoto === "keep";
-          if (!keep && proofPhoto !== null && !uploaded)
+          if (
+            !keep &&
+            proofPhoto !== null &&
+            (typeof proofPhoto !== "string" ||
+              proofPhoto.length > MAX_PROOF_DATA_URL_LENGTH ||
+              !proofPhotoPattern.test(proofPhoto))
+          )
             fail(400, "Choose a compressed photo under 250 KB.");
           const proof = keep
             ? ((await tx.get(titles.doc(taskId))).get("proof") ?? null)
-            : (uploaded ?? null);
+            : proofPhoto === null
+              ? null
+              : upload(db, tx, uid, proofPhoto);
           tx.update(titles.doc(taskId), {
             proof,
             proofPhoto: null,
