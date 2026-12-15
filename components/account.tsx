@@ -1,5 +1,6 @@
 "use client";
 import { Contact, Nudges } from "./support";
+import { Week, Preferences, DeleteAccount } from "./review";
 import Planner, { Backlog, PartnerDrafts } from "./planner";
 import { useState, useEffect } from "react";
 import {
@@ -9,12 +10,7 @@ import {
   GoogleAuthProvider,
   type User,
 } from "firebase/auth";
-import {
-  doc,
-  getDocFromServer,
-  onSnapshot,
-  type Timestamp,
-} from "firebase/firestore";
+import { doc, onSnapshot, type Timestamp } from "firebase/firestore";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { firebaseClient } from "../lib/firebase-client";
@@ -25,6 +21,8 @@ type Pair = {
   state: "waiting" | "active";
   inviteCode: string;
   inviteExpiresAt: Timestamp;
+  pairedAt?: Timestamp;
+  createdAt: Timestamp;
   memberIds: string[];
   members: Record<string, { displayName: string; timezone: string }>;
 };
@@ -40,6 +38,7 @@ async function post(user: User, action: string, data: object = {}) {
   });
   const result = await res.json();
   if (!res.ok) throw Error(result.error);
+  return result;
 }
 function query() {
   return invite(new URLSearchParams(location.search).get("code"));
@@ -74,6 +73,7 @@ export function AccountLink() {
 export default function Account() {
   const path = usePathname(),
     router = useRouter();
+  const [pending, pause] = useState<User | null>(null);
   const [session, set] = useState<{
     user: User | null;
     pair: Pair | null;
@@ -104,21 +104,36 @@ export default function Account() {
           return;
         }
         try {
-          await post(user, "session", {
+          const result = await post(user, "session", {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           });
           if (!live || current !== revision) return;
+          if (result.deleting) {
+            pause(user);
+            return;
+          }
           let version = 0;
+          let previous: string | null | undefined;
           stopProfile = onSnapshot(
             doc(db, "users", user.uid),
             (snap) => {
+              if (snap.get("deleting") || !snap.exists()) {
+                stopPair();
+                pause(user);
+                return;
+              }
+              if (previous === snap.get("pairId") && previous !== undefined)
+                return;
+              previous = snap.get("pairId");
               const generation = ++version;
               stopPair();
               set(null);
               const id = snap.data()?.pairId;
               if (!id) {
-                if (path != "/pair") router.replace("/pair" + suffix);
-                else set({ user, pair: null });
+                if (path != "/pair") {
+                  if (generation > 1) location.replace("/pair" + suffix);
+                  else router.replace("/pair" + suffix);
+                } else set({ user, pair: null });
                 return;
               }
               stopPair = onSnapshot(
@@ -130,7 +145,9 @@ export default function Account() {
                       ? path === "/partner"
                         ? path
                         : "/pair"
-                      : ["/partner", "/settings", "/backlog"].includes(path)
+                      : ["/partner", "/week", "/settings", "/backlog"].includes(
+                            path,
+                          )
                         ? path
                         : "/today";
                   if (path !== target) router.replace(target);
@@ -141,15 +158,19 @@ export default function Account() {
                     return;
                   set(null);
                   try {
-                    const latest = await getDocFromServer(
-                      doc(db, "users", user.uid),
-                    );
+                    // Pair access can disappear before the profile listener receives its update.
+                    const latest = await post(user, "membership");
                     if (!live || generation !== version || current !== revision)
                       return;
-                    if (!latest.data()?.pairId) {
+                    if (latest.deleting) {
+                      pause(user);
+                      return;
+                    }
+                    if (!latest.pairId) {
                       if (path === "/pair") set({ user, pair: null });
-                      else router.replace("/pair");
-                    } else problem();
+                      else location.replace("/pair");
+                    } else if (latest.pairId !== id) location.replace("/today");
+                    else problem();
                   } catch {
                     problem();
                   }
@@ -176,6 +197,12 @@ export default function Account() {
       );
     }
   }, [path, router]);
+  if (pending)
+    return (
+      <section className="account">
+        <DeleteAccount user={pending} pending />
+      </section>
+    );
   if (!session)
     return (
       <section className="notice" role="status">
@@ -223,7 +250,7 @@ export default function Account() {
     return (
       <>
         <nav className="appnav" aria-label="Planly">
-          {["Today", "Partner", "Backlog", "Settings"].map((name) => {
+          {["Today", "Partner", "Backlog", "Week", "Settings"].map((name) => {
             const href = "/" + name.toLowerCase();
             return (
               <Link
@@ -236,7 +263,17 @@ export default function Account() {
             );
           })}
         </nav>
-        {path === "/backlog" ? (
+        {path === "/week" ? (
+          <Week
+            pairId={pair.id}
+            pairedAt={(pair.pairedAt ?? pair.createdAt).toMillis()}
+            people={[user.uid, partnerId].map((uid) => ({
+              uid,
+              zone: pair.members[uid].timezone,
+              name: uid === user.uid ? "You" : pair.members[uid].displayName,
+            }))}
+          />
+        ) : path === "/backlog" ? (
           <Backlog
             user={user}
             pairId={pair.id}
@@ -245,8 +282,10 @@ export default function Account() {
         ) : path === "/settings" ? (
           <section className="account">
             <h1>Settings</h1>
+            <Preferences uid={user.uid} />
             <Contact uid={user.uid} pairId={pair.id} />
             <Pairing pair={pair} user={user} settings />
+            <DeleteAccount user={user} />
           </section>
         ) : path === "/partner" ? (
           <section className="account">
@@ -274,11 +313,18 @@ export default function Account() {
       </>
     );
   return (
-    <Pairing
-      key={pair ? pair.id + pair.inviteCode + pair.state : "new"}
-      user={user}
-      pair={pair}
-    />
+    <>
+      <Pairing
+        key={pair ? pair.id + pair.inviteCode + pair.state : "new"}
+        user={user}
+        pair={pair}
+      />
+      <details className="account">
+        <summary>Account settings</summary>
+        <Preferences uid={user.uid} />
+        <DeleteAccount user={user} />
+      </details>
+    </>
   );
 }
 

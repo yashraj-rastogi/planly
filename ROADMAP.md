@@ -33,7 +33,8 @@ Build in order. Check off work only after verification. Each phase includes manu
 - **Pass** — One pull succeeds, past totals persist, stale items are labelled, and only the paired partner can react or read shared contact data.
 
 ## Phase 5 — Review and settings
-- [ ] F12–F14, F17, F26. Build S5, private reflections, proof and score, S7 preferences and retryable E3 cleanup.
+- [x] F12–F14, F17, F26. Build S5, private reflections, proof and score, S7 preferences and retryable E3 cleanup.
+- [ ] Verify with disposable live test accounts after deploying updated rules.
 - **Manual** — Seed a mixed week, inspect Sunday totals and verify private notes and hidden proof links with a second account. Delete a disposable test account.
 - **Pass** — Weekly weighting, zero denominators, multiple rest days and streaks follow the PRD. Cleanup succeeds after an interrupted retry.
 

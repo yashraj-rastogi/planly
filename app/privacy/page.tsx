@@ -9,8 +9,9 @@ export default function Page() {
     <Notice title="Privacy">
       The sample checklist stays in this tab. It resets on reload. Signing in
       stores your Google name, email, photo and timezone in Firebase. Your
-      partner can read your name, photo and timezone. Unpairing ends shared
-      access.
+      partner can read your name, photo, timezone, optional contact number and
+      shared task details. Hiding a title also hides the proof link. Scores
+      remain visible. Reflections are private. Unpairing ends shared access.
     </Notice>
   );
 }

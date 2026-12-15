@@ -38,3 +38,44 @@ test("WhatsApp draft preserves line breaks and uses only validated numbers", () 
     );
   }
 });
+
+import { summarize } from "./lib/dates.ts";
+test("weighted review ignores future days, pauses once and keeps today provisional", () => {
+  const monday = "2026-12-14";
+  const day = (doneCount, totalCount, extraDone = 0) => ({
+    committedAt: true,
+    originalIds: ["original"],
+    doneCount,
+    totalCount,
+    extraDone,
+  });
+  const history = Object.fromEntries(
+    [
+      day(1, 1),
+      { rest: true },
+      day(3, 3),
+      day(0, 6, 2),
+      { rest: true },
+      day(1, 1),
+      day(1, 1),
+    ].map((d, i) => [shift(monday, i), d]),
+  );
+  const review = (n) => summarize(history, monday, shift(monday, n), monday);
+  const thu = review(3);
+  assert.equal(thu.percent, "40%");
+  assert.equal(thu.streak, 2);
+  assert.equal(thu.missed, 0);
+  assert.equal(thu.fulfilled, 2);
+  assert.equal(thu.extras, 2);
+  assert.equal(thu.rows[3].provisional, true);
+  assert.equal(thu.rows[4].status, "Upcoming");
+  assert.equal(review(7).missed, 1);
+  history[shift(monday, 3)] = day(6, 6);
+  assert.equal(review(5).streak, 0);
+  assert.equal(review(7).streak, 2);
+  assert.equal(summarize({}, monday, shift(monday, 7), monday).percent, "—");
+  assert.equal(
+    summarize({}, monday, shift(monday, 7), shift(monday, 5)).uncommitted,
+    2,
+  );
+});

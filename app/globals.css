@@ -658,3 +658,79 @@ body > .firebase-emulator-warning {
   width: 100% !important;
   pointer-events: none;
 }
+.weekly h1 {
+  font-size: clamp(36px, 5vw, 62px);
+}
+.weekly .scores {
+  margin: 16px 0;
+}
+.weekgrid {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr;
+  border: var(--edge);
+  margin: 20px 0;
+  background: white;
+}
+.weekrow {
+  display: contents;
+}
+.weekrow > *,
+.weekgrid > b {
+  padding: 12px;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  min-width: 0;
+}
+.weekgrid > b {
+  background: var(--sky);
+}
+.weekgrid a,
+.weekgrid button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.reviewBox {
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.reviewBox summary,
+.account > summary {
+  cursor: pointer;
+  min-height: 44px;
+  text-decoration: underline;
+}
+.reviewBox label {
+  display: block;
+  margin: 12px 0;
+  height: auto;
+}
+.reviewBox input,
+.reviewBox select,
+.reviewBox textarea {
+  display: block;
+  background: white;
+  border: var(--edge);
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 8px;
+  margin-top: 8px;
+}
+.reviewBox button {
+  margin: 8px 12px 8px 0;
+}
+.danger {
+  border-color: var(--missed);
+  margin-top: 24px;
+}
+@media (max-width: 767px) {
+  .appnav a {
+    padding: 6px 1.35vw;
+    font-size: clamp(11px, 3.25vw, 15px);
+  }
+  .weekrow > *,
+  .weekgrid > b {
+    font-size: 14px;
+    padding: 8px 5px;
+  }
+}

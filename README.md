@@ -1,6 +1,6 @@
 # Planly
 
-A daily study planner for two friends. Phase 4 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
+A daily study planner for two friends. Phase 5 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
 
 ## Local preview
 
@@ -40,7 +40,7 @@ On Tomorrow select the matching weekday and create a routine. Reopen the date on
 3. Edit one title and replace a different goal. A replacement drops its original and creates an extra. Tomorrow stays draft-only.
 4. Leave unfinished work overnight. A partner can see missed work on the past date even before the owner returns. Opening Today as the owner finalizes past days and creates backlog records once. Rested days and dropped goals do not enter the backlog.
 
-The emulator suite covers concurrent updates, private snapshots and repeated rollover. Calendar tests cover different timezones, daylight saving transitions and suspended clocks. Use a test project to verify live Google accounts. Review and deploy the updated Firestore rules before live testing. Backlog recovery and partner actions are available in Phase 4.
+The emulator suite covers concurrent updates, private snapshots and repeated rollover. Calendar tests cover different timezones, daylight saving transitions and suspended clocks. Use a test project to verify live Google accounts. Review and deploy the updated Firestore rules before live testing. Backlog recovery and partner actions are available after pairing.
 
 ## Check recovery and partner actions
 
@@ -49,3 +49,10 @@ The emulator suite covers concurrent updates, private snapshots and repeated rol
 - In Settings, save a test WhatsApp number with the country code and digits only. The current partner can read it. Clear the number to return to the contact picker.
 - Send a Planly nudge containing emoji and a line break. Verify the latest message in Today and Partner. Open the WhatsApp draft and inspect the text and destination without sending. WhatsApp sends only after you choose Send there.
 - Unpair in Settings. The prior contact, reactions and nudge must become inaccessible. Deploy the updated Firestore rules before testing with real accounts.
+
+## Verify Week and account settings
+
+- In Week, check Monday through Sunday for each person. A 1/1 day and a 1/3 day should show 2/4 (50%). Extras are separate. Today is provisional. Future dates and days before pairing are excluded. The first rest day each week pauses a streak. Another resets it.
+- Open an incomplete date, save a reflection and check that only the owner sees it. Change or clear the reflection from Today or Week. Select a partner date to inspect that day.
+- On a completed task, save an HTTPS proof link and a score. Hide the title. In the other profile, verify that the score remains but the link disappears. Change default title visibility in Settings and add a new task.
+- Use only disposable test accounts to check deletion. Confirm that the other person returns to Pair with their own records intact. The server removes the caller’s private data, active and archived task history, then their Firebase Auth account. If a cleanup request is interrupted, sign back in to retry. The emulator suite seeds a pending deletion to exercise recovery.

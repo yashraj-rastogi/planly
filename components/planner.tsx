@@ -1,4 +1,5 @@
 "use client";
+import { Reflection } from "./review";
 import { Nudges, Reaction } from "./support";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -30,6 +31,8 @@ type Task = Fields & {
   id: string;
   routineId: string | null;
   status: string;
+  proofUrl?: string;
+  score?: number;
   addedAfterCommit: boolean;
   changedAfterCommit: boolean;
   createdAt: Timestamp;
@@ -147,6 +150,7 @@ function Daily({
     rest = !!day?.rest;
   const [replace, replacing] = useState(false);
   const [tasks, list] = useState<Task[]>();
+  const [proofs, links] = useState<Record<string, string>>({});
   const [titles, privateList] = useState<Record<string, string>>({});
   const [series, routines] = useState<Routine[]>();
   const [form, fill] = useState(blank);
@@ -205,10 +209,16 @@ function Daily({
       ),
       onSnapshot(
         own("taskTitles"),
-        (s) =>
+        (s) => {
+          links(
+            Object.fromEntries(
+              s.docs.map((d) => [d.id, d.get("proofUrl") ?? ""]),
+            ),
+          );
           privateList(
             Object.fromEntries(s.docs.map((d) => [d.id, d.get("title")])),
-          ),
+          );
+        },
         failure,
       ),
       onSnapshot(
@@ -325,6 +335,9 @@ function Daily({
             <PartnerDrafts compact pairId={pairId} {...partner} />
           </div>
           <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />
+          {!rest && tasks?.some((t) => t.status !== "done") && (
+            <Reflection uid={uid} date={date} />
+          )}
           <BacklogCount uid={uid} pairId={pairId} />
           {!committed && day && tasks && (
             <div className="actions">
@@ -403,6 +416,64 @@ function Daily({
                     </div>
                     <h3>{title || "Loading title…"}</h3>
                     <Flags task={t} />
+                    {today && t.status === "done" && (
+                      <details className="reviewBox">
+                        <summary>
+                          Proof and score
+                          {t.score != null ? " · " + t.score : ""}
+                        </summary>
+                        <form
+                          key={JSON.stringify([proofs[t.id], t.score])}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const data = new FormData(e.currentTarget);
+                            run("proof", {
+                              taskId: t.id,
+                              proofUrl:
+                                String(data.get("proofUrl")).trim() || null,
+                              score:
+                                data.get("score") === ""
+                                  ? null
+                                  : Number(data.get("score")),
+                            });
+                          }}
+                        >
+                          <label>
+                            Proof link
+                            <input
+                              type="url"
+                              pattern="https://.+"
+                              placeholder="https://"
+                              name="proofUrl"
+                              defaultValue={proofs[t.id] ?? ""}
+                            />
+                          </label>
+                          <label>
+                            Score
+                            <input
+                              type="number"
+                              name="score"
+                              min="0"
+                              max="100000"
+                              step="any"
+                              defaultValue={t.score ?? ""}
+                            />
+                          </label>
+                          <p>
+                            {t.titleVisible
+                              ? "Your partner can see both fields."
+                              : "Only the score is shared."}{" "}
+                            Clear a field and save to remove it.
+                          </p>
+                          <button
+                            className="button"
+                            disabled={busy || proofs[t.id] === undefined}
+                          >
+                            Save proof
+                          </button>
+                        </form>
+                      </details>
+                    )}
                     <Reaction pairId={pairId} taskId={t.id} />
                     {today && t.status !== "dropped" && (
                       <button
@@ -827,7 +898,15 @@ export function PartnerDrafts({
   name?: string;
 }) {
   const today = useCalendar(zone);
-  const [chosen, pick] = useState("");
+  const [chosen, pick] = useState(() => {
+    const d = new URLSearchParams(location.search).get("date") ?? "";
+    return !compact &&
+      /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+      d < today &&
+      Number.isFinite(Date.parse(d))
+      ? d
+      : "";
+  });
   const date = chosen || today;
   return (
     <div className="partnerDrafts">
@@ -920,6 +999,21 @@ function SharedDay({
             {t.category}
             <h3>{t.titleVisible ? t.title : "Private task"}</h3>
             <Flags task={t} closed={closed} />
+            {t.status === "done" && (
+              <div>
+                {t.score != null && <strong>Score · {t.score} </strong>}
+                {t.titleVisible && t.proofUrl?.startsWith("https://") && (
+                  <a
+                    className="underline"
+                    href={t.proofUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View proof ↗
+                  </a>
+                )}
+              </div>
+            )}
             <Reaction editable pairId={pairId} taskId={t.id} />
           </article>
         ))}

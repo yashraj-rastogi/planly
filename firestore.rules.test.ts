@@ -255,6 +255,55 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   );
   for (const done of [true, false, true])
     await plan("tick", rev++, { taskId: extra, done });
+  const proof = {
+    taskId: ids[0],
+    proofUrl: "https://example.org/private-result",
+    score: 0,
+  };
+  await plan("proof", rev, { ...proof, score: 100001 }, 400);
+  await plan("proof", rev, { ...proof, proofUrl: "http://example.org" }, 400);
+  await plan("proof", rev++, proof);
+  const proofPath = path + "/tasks/" + ids[0];
+  const privatePath = path + "/taskTitles/" + ids[0];
+  assert.equal((await winner.db.doc(proofPath).get()).get("proofUrl"), null);
+  assert.equal((await winner.db.doc(proofPath).get()).get("score"), 0);
+  assert.equal(
+    (await a.db.doc(privatePath).get()).get("proofUrl"),
+    proof.proofUrl,
+  );
+  await assertFails(winner.db.doc(privatePath).get());
+  await plan("edit", rev++, { ...task, taskId: ids[0], titleVisible: true });
+  assert.equal(
+    (await winner.db.doc(proofPath).get()).get("proofUrl"),
+    proof.proofUrl,
+  );
+  await plan("edit", rev++, { ...task, taskId: ids[0] });
+  assert.equal((await winner.db.doc(proofPath).get()).get("proofUrl"), null);
+  const profilePath = "users/" + a.uid;
+  const reflection = profilePath + "/reflections/" + date;
+  const note5 = {
+    reason: "Overplanned",
+    note: "Private",
+    updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(a.db.doc(reflection).set(note5));
+  await assertFails(winner.db.doc(reflection).get());
+  await assertFails(winner.db.doc(reflection).set(note5));
+  await assertFails(
+    a.db.doc(reflection).set({ ...note5, note: "x".repeat(501) }),
+  );
+  await assertFails(a.db.doc(reflection).set({ ...note5, reason: "unknown" }));
+  await assertSucceeds(a.db.doc(reflection).delete());
+  await a.db.doc(reflection).set(note5);
+  await assertSucceeds(
+    a.db.doc(profilePath).update({ defaultTitleVisible: false }),
+  );
+  await assertFails(
+    winner.db.doc(profilePath).update({ defaultTitleVisible: true }),
+  );
+  await assertFails(
+    a.db.doc(profilePath).update({ defaultTitleVisible: "oops" }),
+  );
   const score = (
     await winner.db.doc(path + "/days/" + a.uid + "_" + date).get()
   ).data()!;
@@ -278,16 +327,14 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
         totalCount: 1,
         doneCount: 0,
       });
-      await db
-        .doc(path + "/tasks/old" + index)
-        .set({
-          ...task,
-          title: null,
-          ownerId: a.uid,
-          date: day,
-          status: "planned",
-          revision: 1,
-        });
+      await db.doc(path + "/tasks/old" + index).set({
+        ...task,
+        title: null,
+        ownerId: a.uid,
+        date: day,
+        status: "planned",
+        revision: 1,
+      });
       await db
         .doc(path + "/taskTitles/old" + index)
         .set({ ownerId: a.uid, title: task.title, date: day });
@@ -484,5 +531,65 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     "leave",
     { pairId: last.pairId, requestId: "cancel" },
     200,
+  );
+  const removal = async (token: string) =>
+    fetch(url + "/api/account/delete", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+    });
+  assert.equal((await removal("")).status, 401);
+  const active = await api(a.token, "create", {}, 200);
+  await api(winner.token, "join", { code: active.inviteCode }, 200);
+  await plan("add", 0, { ...task, pairId: active.pairId });
+  // Simulate an interrupted operation with a pending deletion and archived data.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx
+      .firestore()
+      .doc("deletions/" + a.uid)
+      .set({ pending: true });
+  });
+  assert.equal((await api(a.token, "session", {}, 200)).deleting, true);
+  assert.equal((await removal(a.token)).status, 200);
+  await api(a.token, "session", {}, 401);
+  assert.equal((await api(winner.token, "membership", {}, 200)).pairId, null);
+  assert.equal(
+    (await winner.db.doc("users/" + winner.uid).get()).get("pairId"),
+    null,
+  );
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const ref of [
+      profilePath,
+      reflection,
+      privatePath,
+      proofPath,
+      snapPath,
+      backlog,
+      "deletions/" + a.uid,
+      "invites/" + active.inviteCode,
+    ])
+      assert.equal((await db.doc(ref).get()).exists, false, ref);
+    assert.equal(
+      (await db.collection(profilePath + "/routines").get()).size,
+      0,
+    );
+    assert.equal(
+      (await db.collection("pairs/" + active.pairId + "/tasks").get()).size,
+      0,
+    );
+    assert.equal(
+      (
+        await db
+          .collection("closedPairs")
+          .where("ownerIds", "array-contains", a.uid)
+          .get()
+      ).size,
+      0,
+    );
+    assert.equal((await db.doc(path + "/tasks/" + draft).get()).exists, true);
+  });
+  assert.equal((await removal(winner.token)).status, 200);
+  await env.withSecurityRulesDisabled(async (ctx) =>
+    assert.equal((await ctx.firestore().doc(path).get()).exists, false),
   );
 });

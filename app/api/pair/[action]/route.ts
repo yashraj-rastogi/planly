@@ -44,6 +44,12 @@ export async function POST(
     const now = FieldValue.serverTimestamp();
     const result = await db.runTransaction(async (tx) => {
       const profile = (await tx.get(me)).data();
+      if ((await tx.get(db.collection("deletions").doc(uid))).exists) {
+        if (action === "session" || action === "membership")
+          return { deleting: true };
+        fail(409, "Finish account deletion first.");
+      }
+      if (action === "membership") return { pairId: profile?.pairId ?? null };
       if (action === "session") {
         if (!profile) {
           const timezone = data.timezone;

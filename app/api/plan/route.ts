@@ -178,7 +178,11 @@ export async function POST(req: Request) {
             addedAfterCommit: committed,
             changedAfterCommit: false,
           });
-        tx.set(titles.doc(id), { ownerId: uid, title: f.title, date });
+        tx.set(
+          titles.doc(id),
+          { ownerId: uid, title: f.title, date },
+          { merge: true },
+        );
         ids.push(id);
       }
       if (action === "pull" || action === "drop") {
@@ -257,7 +261,9 @@ export async function POST(req: Request) {
           fail(409, "Undo completed tasks before resting.", revision);
         patch.rest = data.rest;
       } else if (action === "add") save(tasks.doc().id, data, null);
-      else if (["edit", "remove", "tick", "replace"].includes(action)) {
+      else if (
+        ["edit", "remove", "tick", "replace", "proof"].includes(action)
+      ) {
         if (!valid(taskId)) fail(400, "Invalid task.");
         const ref = tasks.doc(taskId),
           task = (await tx.get(ref)).data();
@@ -268,16 +274,56 @@ export async function POST(req: Request) {
           !["planned", "done"].includes(task.status)
         )
           fail(403, "Task is unavailable.");
-        if (action === "edit") save(taskId, data, task.routineId, true);
-        else if (action === "tick") {
+        if (action === "proof") {
+          if (task.status !== "done" || date !== today)
+            fail(409, "Only completed tasks today can have proof.", revision);
+          const { proofUrl, score } = data;
+          if (
+            score !== null &&
+            (typeof score !== "number" ||
+              !Number.isFinite(score) ||
+              score < 0 ||
+              score > 100000)
+          )
+            fail(400, "Score must be between 0 and 100000.");
+          if (proofUrl !== null) {
+            if (
+              typeof proofUrl !== "string" ||
+              !proofUrl.startsWith("https://") ||
+              !URL.canParse(proofUrl) ||
+              new URL(proofUrl).protocol !== "https:"
+            )
+              fail(400, "Enter a valid HTTPS link.");
+          }
+          tx.update(titles.doc(taskId), { proofUrl });
+          tx.update(ref, {
+            score,
+            proofUrl: task.titleVisible ? proofUrl : null,
+            updatedAt: now,
+            revision: revision + 1,
+          });
+          ids.push(taskId);
+        } else if (action === "edit") {
+          const secret = await tx.get(titles.doc(taskId));
+          save(taskId, data, task.routineId, true);
+          if (task.status === "done")
+            tx.update(ref, {
+              proofUrl: data.titleVisible
+                ? (secret.get("proofUrl") ?? null)
+                : null,
+            });
+        } else if (action === "tick") {
           if (typeof data.done !== "boolean")
             fail(400, "Choose a completion state.");
           const delta = Number(data.done) - Number(task.status === "done");
           if (!delta) fail(409, "Task already updated.", revision);
           adjust(taskId, delta);
+          if (!data.done) tx.update(titles.doc(taskId), { proofUrl: null });
           tx.update(ref, {
             status: data.done ? "done" : "planned",
             doneAt: data.done ? now : null,
+            score: null,
+            proofUrl: null,
             updatedAt: now,
             revision: revision + 1,
           });
@@ -288,6 +334,8 @@ export async function POST(req: Request) {
           if (task.status === "done") adjust(taskId, -1);
           tx.update(ref, {
             status: "dropped",
+            score: null,
+            proofUrl: null,
             doneAt: null,
             updatedAt: now,
             revision: revision + 1,

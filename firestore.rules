@@ -1,6 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  match /users/{uid}/reflections/{date} {
+    function mine() {
+      return request.auth != null && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && !exists(/databases/$(database)/documents/deletions/$(uid));
+    }
+    allow get,delete: if mine();
+    allow create,update: if mine() && date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && request.resource.data.keys().hasOnly(['reason','note','updatedAt'])
+      && request.resource.data.reason in ['Insufficient time','Lack of motivation','Unexpected work','Task too difficult','Overplanned','Other']
+      && request.resource.data.note is string && request.resource.data.note.size() <= 500
+      && request.resource.data.updatedAt == request.time;
+  }
   function member(id, uid) {
     let ids = get(/databases/$(database)/documents/pairs/$(id)).data.memberIds;
     return active(id) && ids.size() == 2 && uid in ids;
@@ -51,6 +64,10 @@ service cloud.firestore {
   match /pairs/{pairId}/backlog/{id} { allow read: if active(pairId) && resource.data.ownerId == request.auth.uid; }
   match /pairs/{pairId}/taskTitles/{id} { allow read: if active(pairId) && resource.data.ownerId == request.auth.uid; }
   match /users/{uid} {
+    allow update: if request.auth != null && request.auth.uid == uid
+      && !exists(/databases/$(database)/documents/deletions/$(uid))
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["defaultTitleVisible"])
+      && request.resource.data.defaultTitleVisible is bool;
     allow get: if request.auth != null && request.auth.uid == uid;
   }
   match /pairs/{pairId} {
