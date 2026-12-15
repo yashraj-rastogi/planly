@@ -1,4 +1,5 @@
-import { AccountLink } from "../components/account";
+import Diagnostics from "../components/diagnostics";
+import Shell from "../components/shell";
 import { ServiceWorkerRegister } from "../components/pwa";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
@@ -27,7 +28,9 @@ export const metadata: Metadata = {
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
   },
 };
 export const viewport: Viewport = {
@@ -44,20 +47,20 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           Skip to main content
         </a>
         <ServiceWorkerRegister />
-        <header className="flex justify-between items-center">
-          <Link href="/" className="brand">
-            <span aria-hidden>✓</span>planlyyy
-          </Link>
-          <AccountLink />
-        </header>
-        <main id="main-content" tabIndex={-1} className="flex-1">
-          {children}
-        </main>
+        <Shell>{children}</Shell>
         <footer className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <strong className="mr-auto">planlyyy</strong>
-          <Link href="/tutorial">How it works</Link>
+          {process.env.NEXT_PUBLIC_SUPPORT_EMAIL && (
+            <a href={"mailto:" + process.env.NEXT_PUBLIC_SUPPORT_EMAIL}>
+              Feedback or report abuse
+            </a>
+          )}
+          <Link prefetch={false} href="/tutorial">
+            How it works
+          </Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Diagnostics />
         </footer>
       </body>
     </html>

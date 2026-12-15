@@ -255,7 +255,8 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   );
   for (const done of [true, false, true])
     await plan("tick", rev++, { taskId: extra, done });
-  const samplePhoto = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+  const samplePhoto =
+    "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
   const proof = {
     taskId: ids[0],
     proofPhoto: samplePhoto,
@@ -277,16 +278,24 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   const privatePath = path + "/taskTitles/" + ids[0];
   assert.equal((await winner.db.doc(proofPath).get()).get("proofPhoto"), null);
   assert.equal((await winner.db.doc(proofPath).get()).get("score"), 0);
-  assert.equal(
-    (await a.db.doc(privatePath).get()).get("proofPhoto"),
-    proof.proofPhoto,
-  );
+  const photo = async (token: string) =>
+    fetch(url + "/api/proof", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: JSON.stringify({ taskId: ids[0] }),
+    });
+  assert.equal((await a.db.doc(privatePath).get()).get("proofPhoto"), null);
+  assert.equal((await (await photo(a.token)).json()).photo, samplePhoto);
+  assert.equal((await photo(winner.token)).status, 403);
+  assert.equal((await photo(other.token)).status, 403);
   await assertFails(winner.db.doc(privatePath).get());
   await plan("edit", rev++, { ...task, taskId: ids[0], titleVisible: true });
-  assert.equal(
-    (await winner.db.doc(proofPath).get()).get("proofPhoto"),
-    proof.proofPhoto,
-  );
+  assert.equal((await winner.db.doc(proofPath).get()).get("proofPhoto"), null);
+  assert.equal((await (await photo(winner.token)).json()).photo, samplePhoto);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(privatePath).update({ "proof.expires": 0 });
+  });
+  assert.equal((await photo(a.token)).status, 403);
   await plan("edit", rev++, { ...task, taskId: ids[0] });
   assert.equal((await winner.db.doc(proofPath).get()).get("proofPhoto"), null);
   const profilePath = "users/" + a.uid;
@@ -322,7 +331,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     [3, 5, 1],
   );
   await plan("commit", 3, { date: tomorrow }, 409);
-  // An incomplete and a rested day, both closed while the app slept, plus proof-photo 2-day pruning.
+  // An incomplete and a rested day, both closed while the app slept, legacy image cleanup runs separately from sweep.
   const past = ["2001-02-01", "2001-02-02"];
   const yesterday = new Date(Date.parse(date) - 86400000)
     .toISOString()
@@ -388,11 +397,11 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   );
   assert.equal(
     (await a.db.doc(path + "/tasks/staleDone").get()).get("proofPhoto"),
-    null,
+    samplePhoto,
   );
   assert.equal(
     (await a.db.doc(path + "/taskTitles/staleDone").get()).get("proofPhoto"),
-    null,
+    samplePhoto,
   );
   const backlog = path + "/backlog/old0";
   assert.equal((await a.db.doc(backlog).get()).get("state"), "open");
@@ -505,6 +514,14 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     winner.db.doc(reactionPath).set({ ...reaction, kind: "bad" }),
   );
   await assertSucceeds(winner.db.doc(reactionPath).set(reaction));
+  await assertSucceeds(a.db.collection(path + "/reactions").get());
+  await assertFails(other.db.collection(path + "/reactions").get());
+  await assertFails(
+    winner.db
+      .collection(path + "/taskTitles")
+      .where("ownerId", "==", a.uid)
+      .get(),
+  );
   await assertSucceeds(
     winner.db.doc(reactionPath).set({ ...reaction, kind: "You've got this" }),
   );
@@ -646,6 +663,12 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     assert.equal((await ctx.firestore().doc(path).get()).exists, false),
   );
   // Phase 6 static PWA assets, legal pages and custom 404 checks.
+  const limited = await account("limited");
+  await api(limited.token, "session", { timezone: "Asia/Kolkata" }, 200);
+  let status = 0;
+  for (let i = 0; i < 22 && status !== 429; i++)
+    status = (await api(limited.token, "join", { code: "bad" })).status;
+  assert.equal(status, 429);
   const manifestRes = await fetch(url + "/manifest.webmanifest");
   assert.equal(manifestRes.status, 200);
   const manifest = await manifestRes.json();
@@ -656,6 +679,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   );
   const swRes = await fetch(url + "/sw.js");
   assert.equal(swRes.status, 200);
+  assert.equal(swRes.headers.get("x-content-type-options"), "nosniff");
   const swText = await swRes.text();
   assert.ok(swText.includes("/offline.html"));
   assert.equal((await fetch(url + "/offline.html")).status, 200);

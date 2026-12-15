@@ -36,9 +36,9 @@ export default function Home() {
             <p>
               {
                 [
-                  "Share an invite code with one study partner.",
-                  "Choose what you’ll finish today and keep sensitive task titles private.",
-                  "Tick off tasks and see your partner’s progress as they work.",
+                  "Share your private invite with one trusted partner. They can sign in and join with your code.",
+                  "Hide sensitive titles before saving. Categories and scores are still shared.",
+                  "Commit to lock your original goal. Extras don’t change your score. Tick tasks to share progress.",
                 ][i]
               }
             </p>

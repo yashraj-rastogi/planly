@@ -12,9 +12,9 @@ import {
   where,
   type Timestamp,
 } from "firebase/firestore";
-import { firebaseClient } from "../lib/firebase-client";
+import { apiFetch, firebaseClient } from "../lib/firebase-client";
 import { localDay, toMidnight, shift, weekday, readable } from "../lib/dates";
-import { compressProofPhoto } from "../lib/image";
+import { useBatch } from "./batch";
 import {
   copyableDraft,
   enqueueMutation,
@@ -42,7 +42,7 @@ type Task = Fields & {
   id: string;
   routineId: string | null;
   status: string;
-  proofPhoto?: string | null;
+  proof?: { id: string; expires: number } | null;
   score?: number;
   addedAfterCommit: boolean;
   changedAfterCommit: boolean;
@@ -73,8 +73,29 @@ const blank = {
   priority: "medium",
   titleVisible: true,
 };
-async function send(user: User, payload: object) {
-  const res = await fetch("/api/plan", {
+let recent: { key: string; at: number; work: Promise<unknown> } | undefined;
+function send(
+  user: User,
+  payload: {
+    action: string;
+    date: string;
+    pairId: string;
+    [key: string]: unknown;
+  },
+) {
+  if (payload.action !== "sweep") return transmit(user, payload);
+  const key = JSON.stringify([user.uid, payload.pairId, payload.date]);
+  if (recent?.key === key && Date.now() - recent.at < 300000)
+    return recent.work;
+  const work = transmit(user, payload).catch((e) => {
+    if (recent?.work === work) recent = undefined;
+    throw e;
+  });
+  recent = { key, at: Date.now(), work };
+  return work;
+}
+async function transmit(user: User, payload: object) {
+  const res = await apiFetch("/api/plan", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + (await user.getIdToken()),
@@ -86,9 +107,12 @@ async function send(user: User, payload: object) {
   if (!res.ok) throw Error(result.error);
   return result;
 }
-async function sendWithStatus(user: User, payload: object): Promise<SendResult> {
+async function sendWithStatus(
+  user: User,
+  payload: object,
+): Promise<SendResult> {
   try {
-    const res = await fetch("/api/plan", {
+    const res = await apiFetch("/api/plan", {
       method: "POST",
       headers: {
         Authorization: "Bearer " + (await user.getIdToken()),
@@ -234,7 +258,24 @@ function Daily({
     committed = !!day?.committedAt,
     rest = !!day?.rest;
   const [replace, replacing] = useState(false);
-  const [tasks, list] = useState<Task[]>();
+  const [savedTasks, list] = useState<Task[]>();
+  const [preview, show] = useState<{
+    action: string;
+    data: Record<string, unknown>;
+  }>();
+  const tasks = savedTasks?.flatMap((t) => {
+    if (!preview || preview.data.taskId !== t.id) return [t];
+    if (preview.action === "remove") return [];
+    if (preview.action === "tick")
+      return [{ ...t, status: preview.data.done ? "done" : "planned" }];
+    return [{ ...t, ...preview.data } as Task];
+  });
+  const reactions = useBatch(
+    pairId,
+    "reactions",
+    "kind",
+    savedTasks?.map((t) => t.id) ?? [],
+  );
   const [proofs, links] = useState<Record<string, string>>({});
   const [titles, privateList] = useState<Record<string, string>>({});
   const [series, routines] = useState<Routine[]>();
@@ -258,11 +299,14 @@ function Daily({
       setQueue(await listQueue(uid, pairId));
     } catch {}
   }, [uid, pairId]);
+  const flushing = useRef(false);
   const flushQueue = useCallback(
     async (includeFailed = false) => {
-      if (!navigator.onLine) return;
+      if (!navigator.onLine || flushing.current) return;
+      flushing.current = true;
       const pending = await listQueue(uid, pairId).catch(() => []);
       if (!pending.length) {
+        flushing.current = false;
         setQueue([]);
         return;
       }
@@ -292,6 +336,7 @@ function Daily({
           );
         }
       } finally {
+        flushing.current = false;
         setSyncing(false);
       }
     },
@@ -363,7 +408,7 @@ function Daily({
         (s) => {
           links(
             Object.fromEntries(
-              s.docs.map((d) => [d.id, d.get("proofPhoto") ?? ""]),
+              s.docs.map((d) => [d.id, d.get("proof")?.id ?? ""]),
             ),
           );
           privateList(
@@ -385,6 +430,7 @@ function Daily({
     ];
     return () => stop.forEach((fn) => fn());
   }, [uid, pairId, date, retry]);
+  const lastRoutine = useRef("");
   useEffect(() => {
     if (
       !online ||
@@ -394,6 +440,9 @@ function Daily({
       !series?.length
     )
       return;
+    const key = JSON.stringify([date, pairId, series, retry]);
+    if (lastRoutine.current === key) return;
+    lastRoutine.current = key;
     let live = true;
     send(user, {
       action: "reconcile",
@@ -402,6 +451,7 @@ function Daily({
       requestId: crypto.randomUUID(),
       expectedRevision: revision,
     }).catch((e) => {
+      if (lastRoutine.current === key) lastRoutine.current = "";
       if (live && !e.message.startsWith("Plan changed"))
         say("Routine sync failed. Retry to load scheduled tasks.");
     });
@@ -476,6 +526,7 @@ function Daily({
       return;
     }
     lock(true);
+    if (queueable.has(action)) show({ action, data });
     say("");
     try {
       const res = await sendWithStatus(user, {
@@ -510,10 +561,14 @@ function Daily({
       }
       say(res.error || "Could not save. Please retry.");
     } finally {
+      show(undefined);
       lock(false);
     }
   }
-  async function resolveEntry(entry: QueueEntry, mode: "apply" | "copy" | "discard") {
+  async function resolveEntry(
+    entry: QueueEntry,
+    mode: "apply" | "copy" | "discard",
+  ) {
     if (mode === "discard") {
       await removeQueueEntry(entry.id);
       await reloadQueue();
@@ -641,8 +696,8 @@ function Daily({
                 {entry.status === "conflict" && (
                   <>
                     <p>
-                      Latest server plan is on revision {revision ?? "current"}
-                      . Compare with the tasks below before applying or
+                      Latest server plan is on revision {revision ?? "current"}.
+                      Compare with the tasks below before applying or
                       discarding.
                     </p>
                     {entry.date >= localToday && (
@@ -695,6 +750,11 @@ function Daily({
             <PartnerDrafts compact pairId={pairId} {...partner} />
           </div>
           <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />
+          {preview?.action === "add" && (
+            <article className="draft" role="status">
+              {String(preview.data.title)} · Saving…
+            </article>
+          )}
           {!rest && tasks?.some((t) => t.status !== "done") && (
             <Reflection uid={uid} date={date} />
           )}
@@ -790,7 +850,10 @@ function Daily({
               </div>
             ) : (
               tasks.map((t, i) => {
-                const title = titles[t.id] ?? t.title;
+                const title =
+                  preview?.action === "edit" && preview.data.taskId === t.id
+                    ? t.title
+                    : (titles[t.id] ?? t.title);
                 const taskLabel = title || t.category || "task";
                 const pendingItem = queue.some(
                   (q) => q.date === date && q.payload.taskId === t.id,
@@ -825,7 +888,12 @@ function Daily({
                         }
                       />
                     )}
-                    <Reaction pairId={pairId} taskId={t.id} />
+                    <Reaction
+                      kind={reactions.values[t.id] ?? ""}
+                      failed={reactions.failed}
+                      pairId={pairId}
+                      taskId={t.id}
+                    />
                     {today && t.status !== "dropped" && (
                       <button
                         className="tick"
@@ -1339,6 +1407,12 @@ function SharedDay({
 }) {
   const [day, set] = useState<Day>();
   const [items, list] = useState<Task[]>();
+  const reactions = useBatch(
+    pairId,
+    "reactions",
+    "kind",
+    items?.map((t) => t.id) ?? [],
+  );
   const [failed, error] = useState(false);
   useEffect(() => {
     const pair = doc(firebaseClient().db, "pairs", pairId);
@@ -1388,15 +1462,22 @@ function SharedDay({
             {t.status === "done" && (
               <div className="proofPartner">
                 {t.score != null && <strong>Score · {t.score} </strong>}
-                {t.titleVisible && t.proofPhoto?.startsWith("data:image/") && (
-                  <ProofLightbox
-                    src={t.proofPhoto}
+                {t.titleVisible && t.proof && (
+                  <RemoteProof
+                    key={t.proof.id}
+                    taskId={t.id}
                     alt={"Proof photo for " + (t.title || t.category)}
                   />
                 )}
               </div>
             )}
-            <Reaction editable pairId={pairId} taskId={t.id} />
+            <Reaction
+              kind={reactions.values[t.id] ?? ""}
+              failed={reactions.failed}
+              editable
+              pairId={pairId}
+              taskId={t.id}
+            />
           </article>
         ))}
     </>
@@ -1479,6 +1560,9 @@ function Recovery({
   today: string;
 }) {
   const [items, list] = useState<Entry[]>();
+  const ids = items?.map((t) => t.sourceTaskId) ?? [];
+  const titles = useBatch(pairId, "taskTitles", "title", ids, user.uid);
+  const categories = useBatch(pairId, "tasks", "category", ids);
   const [day, update] = useState<Day>();
   const [message, say] = useState("");
   const [busy, lock] = useState(false);
@@ -1575,7 +1659,10 @@ function Recovery({
         items.map((item) => (
           <BacklogRow
             key={item.sourceTaskId}
-            {...{ item, pairId, today, handle }}
+            {...{ item, today, handle }}
+            title={titles.values[item.sourceTaskId]}
+            category={categories.values[item.sourceTaskId]}
+            failed={titles.failed || categories.failed}
             disabled={busy || !day || !online}
             rest={!!day?.rest}
           />
@@ -1585,42 +1672,26 @@ function Recovery({
   );
 }
 function BacklogRow({
-  pairId,
+  title,
+  category,
+  failed,
   today,
   item,
   disabled,
   rest,
   handle,
 }: {
-  pairId: string;
+  title: string;
+  category: string;
+  failed: boolean;
   today: string;
   item: Entry;
   disabled: boolean;
   rest: boolean;
   handle: (action: string, id: string) => void;
 }) {
-  const [title, set] = useState("");
-  const [category, label] = useState("");
   const [confirm, ask] = useState(false);
-  const [failed, error] = useState(false);
   const id = item.sourceTaskId;
-  useEffect(() => {
-    const pair = doc(firebaseClient().db, "pairs", pairId);
-    const off = onSnapshot(
-      doc(pair, "taskTitles", id),
-      (s) => set(s.get("title")),
-      () => error(true),
-    );
-    const stop = onSnapshot(
-      doc(pair, "tasks", id),
-      (s) => label(s.get("category")),
-      () => error(true),
-    );
-    return () => {
-      off();
-      stop();
-    };
-  }, [id, pairId]);
   const age = Math.floor(
     (Date.parse(today) - Date.parse(item.backlogSince)) / 86400000,
   );
@@ -1661,6 +1732,37 @@ function BacklogRow({
   );
 }
 
+function RemoteProof({ taskId, alt }: { taskId: string; alt: string }) {
+  const [photo, set] = useState("");
+  const [status, say] = useState("View photo");
+  if (photo) return <ProofLightbox src={photo} alt={alt} />;
+  return (
+    <button
+      type="button"
+      disabled={status === "Loading…"}
+      onClick={async () => {
+        say("Loading…");
+        try {
+          const token = await firebaseClient().auth.currentUser?.getIdToken();
+          const res = await apiFetch("/api/proof", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ taskId }),
+          });
+          if (!res.ok) throw Error();
+          set((await res.json()).photo);
+        } catch {
+          say("Photo unavailable or expired. Retry");
+        }
+      }}
+    >
+      {status}
+    </button>
+  );
+}
 function ProofLightbox({ src, alt }: { src: string; alt: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   return (
@@ -1670,6 +1772,8 @@ function ProofLightbox({ src, alt }: { src: string; alt: string }) {
         className="proofThumbBtn"
         onClick={() => dialogRef.current?.showModal()}
       >
+        {/* Private in-memory data URLs must stay out of the image optimizer. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} className="proofThumb" loading="lazy" />
         <span>View proof photo</span>
       </button>
@@ -1683,6 +1787,8 @@ function ProofLightbox({ src, alt }: { src: string; alt: string }) {
         }}
       >
         <div className="proofDialogBody">
+          {/* Private in-memory data URLs must stay out of the image optimizer. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src} alt={alt} className="proofFull" />
           <div className="flex justify-end">
             <button
@@ -1776,7 +1882,9 @@ function ProofForm({
     setCompressing(true);
     setPhotoError("");
     try {
-      const compressed = await compressProofPhoto(file);
+      const compressed = await (
+        await import("../lib/image")
+      ).compressProofPhoto(file);
       setDraftPhoto(compressed);
     } catch (err) {
       setPhotoError(
@@ -1794,7 +1902,7 @@ function ProofForm({
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         onSave(
-          activePhoto,
+          draftPhoto === undefined && savedPhoto ? "keep" : activePhoto,
           data.get("score") === "" ? null : Number(data.get("score")),
         );
       }}
@@ -1814,10 +1922,14 @@ function ProofForm({
       {photoError && <p role="alert">{photoError}</p>}
       {activePhoto && (
         <div className="proofPreview">
-          <ProofLightbox
-            src={activePhoto}
-            alt={"Proof photo for " + taskLabel}
-          />
+          {draftPhoto === undefined ? (
+            <RemoteProof taskId={taskId} alt={"Proof photo for " + taskLabel} />
+          ) : (
+            <ProofLightbox
+              src={activePhoto}
+              alt={"Proof photo for " + taskLabel}
+            />
+          )}
           <button
             type="button"
             disabled={busy || compressing}
@@ -1845,7 +1957,7 @@ function ProofForm({
         {titleVisible
           ? "Your partner can see both the photo and score."
           : "Only the score is shared while the title is hidden."}{" "}
-        Photos are automatically removed after 2 days.
+        Photos expire 48 hours after upload.
       </p>
       {!online && <p role="status">Reconnect to save a proof photo.</p>}
       <button

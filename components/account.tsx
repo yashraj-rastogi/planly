@@ -1,7 +1,5 @@
 "use client";
-import { Contact, Nudges } from "./support";
-import { Week, Preferences, DeleteAccount } from "./review";
-import Planner, { Backlog, PartnerDrafts } from "./planner";
+import dynamic from "next/dynamic";
 import { InstallHelp } from "./pwa";
 import { clearAccountQueue } from "../lib/offline-queue";
 import { useState, useEffect, useRef } from "react";
@@ -12,12 +10,42 @@ import {
   GoogleAuthProvider,
   type User,
 } from "firebase/auth";
-import { doc, onSnapshot, type Timestamp } from "firebase/firestore";
+import type { Timestamp } from "firebase/firestore";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { firebaseClient } from "../lib/firebase-client";
+import { apiFetch, authClient } from "../lib/auth-client";
 import { invite } from "../lib/invite";
 
+const loading = () => (
+  <p role="status" className="skeleton">
+    Loading…
+  </p>
+);
+const Contact = dynamic(() => import("./support").then((m) => m.Contact), {
+  loading,
+});
+const Nudges = dynamic(() => import("./support").then((m) => m.Nudges), {
+  loading,
+});
+const Week = dynamic(() => import("./review").then((m) => m.Week), { loading });
+const Preferences = dynamic(
+  () => import("./review").then((m) => m.Preferences),
+  { loading },
+);
+const DeleteAccount = dynamic(
+  () => import("./review").then((m) => m.DeleteAccount),
+  { loading },
+);
+const Planner = dynamic(() => import("./planner").then((m) => m.default), {
+  loading,
+});
+const Backlog = dynamic(() => import("./planner").then((m) => m.Backlog), {
+  loading,
+});
+const PartnerDrafts = dynamic(
+  () => import("./planner").then((m) => m.PartnerDrafts),
+  { loading },
+);
 type Pair = {
   id: string;
   state: "waiting" | "active";
@@ -30,7 +58,7 @@ type Pair = {
 };
 
 async function post(user: User, action: string, data: object = {}) {
-  const res = await fetch("/api/pair/" + action, {
+  const res = await apiFetch("/api/pair/" + action, {
     method: "POST",
     headers: {
       Authorization: "Bearer " + (await user.getIdToken()),
@@ -49,8 +77,8 @@ export function AccountLink() {
   const [user, set] = useState<User | null>(null);
   useEffect(() => {
     try {
-      return onAuthStateChanged(firebaseClient().auth, set);
-    } catch { }
+      return onAuthStateChanged(authClient().auth, set);
+    } catch {}
   }, []);
   return user ? (
     <div className="flex items-center gap-3">
@@ -58,8 +86,8 @@ export function AccountLink() {
       <button
         className="button dark"
         onClick={async () => {
-          await clearAccountQueue(user.uid).catch(() => { });
-          await signOut(firebaseClient().auth);
+          await clearAccountQueue(user.uid).catch(() => {});
+          await signOut(authClient().auth);
           location.replace("/");
         }}
       >
@@ -104,31 +132,36 @@ export default function Account() {
   }, [moreOpen]);
   useEffect(() => {
     let live = true,
-      stopProfile = () => { },
-      stopPair = () => { },
+      stopProfile = () => {},
+      stopPair = () => {},
       revision = 0;
     const problem = () => {
       if (live)
         report("Could not load your account. Check your connection and retry.");
     };
     try {
-      const { auth, db } = firebaseClient();
+      const { auth } = authClient();
       const off = onAuthStateChanged(auth, async (user) => {
         const current = ++revision;
         stopProfile();
         stopPair();
         set(null);
-        const code = query(),
-          suffix = code ? "?code=" + code : "";
+        pause(null);
+        report("");
         if (!user) {
-          if (path != "/login") router.replace("/login" + suffix);
-          else set({ user: null, pair: null });
+          set({ user: null, pair: null });
           return;
         }
         try {
-          const result = await post(user, "session", {
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          });
+          const [result, { doc, onSnapshot }, { firebaseClient }] =
+            await Promise.all([
+              post(user, "session", {
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+              import("firebase/firestore"),
+              import("../lib/firebase-client"),
+            ]);
+          const { db } = firebaseClient();
           if (!live || current !== revision) return;
           if (result.deleting) {
             pause(user);
@@ -141,7 +174,7 @@ export default function Account() {
             (snap) => {
               if (snap.get("deleting") || !snap.exists()) {
                 stopPair();
-                clearAccountQueue(user.uid).catch(() => { });
+                clearAccountQueue(user.uid).catch(() => {});
                 pause(user);
                 return;
               }
@@ -153,29 +186,15 @@ export default function Account() {
               set(null);
               const id = snap.data()?.pairId;
               if (!id) {
-                clearAccountQueue(user.uid).catch(() => { });
-                if (path != "/pair") {
-                  if (generation > 1) location.replace("/pair" + suffix);
-                  else router.replace("/pair" + suffix);
-                } else set({ user, pair: null });
+                clearAccountQueue(user.uid).catch(() => {});
+                set({ user, pair: null });
                 return;
               }
               stopPair = onSnapshot(
                 doc(db, "pairs", id),
                 (p) => {
                   const pair = { ...p.data(), id } as Pair;
-                  const target =
-                    pair.state === "waiting"
-                      ? path === "/partner"
-                        ? path
-                        : "/pair"
-                      : ["/partner", "/week", "/settings", "/backlog"].includes(
-                        path,
-                      )
-                        ? path
-                        : "/today";
-                  if (path !== target) router.replace(target);
-                  else set({ user, pair });
+                  set({ user, pair });
                 },
                 async () => {
                   if (!live || generation !== version || current !== revision)
@@ -191,9 +210,8 @@ export default function Account() {
                       return;
                     }
                     if (!latest.pairId) {
-                      clearAccountQueue(user.uid).catch(() => { });
-                      if (path === "/pair") set({ user, pair: null });
-                      else location.replace("/pair");
+                      clearAccountQueue(user.uid).catch(() => {});
+                      set({ user, pair: null });
                     } else if (latest.pairId !== id) location.replace("/today");
                     else problem();
                   } catch {
@@ -221,19 +239,40 @@ export default function Account() {
         ),
       );
     }
-  }, [path, router]);
+  }, []);
+  const target = !session
+    ? path
+    : !session.user
+      ? "/login"
+      : !session.pair
+        ? "/pair"
+        : session.pair.state === "waiting"
+          ? path === "/partner"
+            ? path
+            : "/pair"
+          : ["/partner", "/week", "/settings", "/backlog"].includes(path)
+            ? path
+            : "/today";
+  useEffect(() => {
+    if (path === target || pending) return;
+    const code = query();
+    router.replace(
+      target +
+        (code && (target === "/login" || target === "/pair")
+          ? "?code=" + code
+          : ""),
+    );
+  }, [target, path, pending, router]);
   if (pending)
     return (
       <section className="account">
         <DeleteAccount user={pending} pending />
       </section>
     );
-  if (!session)
+  if (!session || target !== path)
     return (
       <section className="notice">
-        <p role="status">
-          {error || "Loading your account…"}
-        </p>
+        <p role="status">{error || "Loading your account…"}</p>
         {!error && (
           <div className="skeleton" aria-busy="true" aria-hidden="true" inert>
             <h2>Loading account</h2>
@@ -261,7 +300,7 @@ export default function Account() {
             report("");
             try {
               await signInWithPopup(
-                firebaseClient().auth,
+                authClient().auth,
                 new GoogleAuthProvider(),
               );
             } catch (e) {
@@ -344,6 +383,9 @@ export default function Account() {
         ) : path === "/settings" ? (
           <section className="account">
             <h1>Settings</h1>
+            <Link href="/tutorial" prefetch={false}>
+              Replay tutorial
+            </Link>
             <Preferences uid={user.uid} />
             <Contact uid={user.uid} pairId={pair.id} />
             <InstallHelp />
@@ -384,6 +426,9 @@ export default function Account() {
       />
       <details className="account">
         <summary>Account settings</summary>
+        <Link href="/tutorial" prefetch={false}>
+          Replay tutorial
+        </Link>
         <Preferences uid={user.uid} />
         <InstallHelp />
         <DeleteAccount user={user} />
@@ -424,7 +469,7 @@ function Pairing({
     try {
       await post(user, action, body);
       if (action === "leave") {
-        await clearAccountQueue(user.uid).catch(() => { });
+        await clearAccountQueue(user.uid).catch(() => {});
         location.replace("/pair");
       }
     } catch (e) {
@@ -437,14 +482,14 @@ function Pairing({
   const partner = pair?.memberIds.find((id) => id !== user.uid);
   const share = pair
     ? "https://wa.me/?text=" +
-    encodeURIComponent(
-      "Join me on planlyyy with code " +
-      pair.inviteCode +
-      " " +
-      location.origin +
-      "/pair?code=" +
-      pair.inviteCode,
-    )
+      encodeURIComponent(
+        "Join me on planlyyy with code " +
+          pair.inviteCode +
+          " " +
+          location.origin +
+          "/pair?code=" +
+          pair.inviteCode,
+      )
     : "";
   return (
     <section className="account">

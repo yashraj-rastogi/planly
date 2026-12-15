@@ -14,7 +14,10 @@
     "@fontsource/eczar": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/mukta": "^5.3.1",
+    "@sentry/browser": "^11.27.0",
     "@tailwindcss/postcss": "^4.3.5",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "firebase": "^12.19.0",
     "firebase-admin": "^13.10.0",
     "framer-motion": "^15.0.3",
@@ -33,5 +36,9 @@
     "eslint-config-next": "^16.5.1",
     "firebase-tools": "^15.40.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.4",
+    "uuid@>=9 <11.1.1": "^11.1.1"
   }
 }

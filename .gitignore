@@ -12,3 +12,4 @@ node_modules/
 .vercel/
 references/
 next-env.d.ts
+.lighthouseci/

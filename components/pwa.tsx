@@ -7,12 +7,51 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function ServiceWorkerRegister() {
+  const [update, offer] = useState<ServiceWorker>();
   useEffect(() => {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator))
+    if (
+      !("serviceWorker" in navigator) ||
+      process.env.NODE_ENV !== "production"
+    )
       return;
-    navigator.serviceWorker.register("/sw.js").catch(() => { });
+    let live = true;
+    navigator.serviceWorker
+      .register("/sw.js?v=" + process.env.NEXT_PUBLIC_BUILD, {
+        updateViaCache: "none",
+      })
+      .then((reg) => {
+        const check = () => {
+          if (live && reg.waiting && navigator.serviceWorker.controller)
+            offer(reg.waiting);
+        };
+        check();
+        const watch = () =>
+          reg.installing?.addEventListener("statechange", check);
+        watch();
+        reg.addEventListener("updatefound", watch);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, []);
-  return null;
+  return update ? (
+    <aside role="status">
+      Update available. Save your edits and sync pending changes first.{" "}
+      <button
+        onClick={() => {
+          navigator.serviceWorker.addEventListener(
+            "controllerchange",
+            () => location.reload(),
+            { once: true },
+          );
+          update.postMessage("ACTIVATE");
+        }}
+      >
+        Update and reload
+      </button>
+    </aside>
+  ) : null;
 }
 
 export function InstallHelp() {
@@ -77,8 +116,8 @@ export function InstallHelp() {
       ) : (
         <>
           <p>
-            Add planlyyy to your home screen for quick launch. Private data stays
-            out of static caches, while offline draft edits sync when you
+            Add planlyyy to your home screen for quick launch. Private data
+            stays out of static caches, while offline draft edits sync when you
             reconnect.
           </p>
           <ul>

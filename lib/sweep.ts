@@ -1,41 +1,5 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { localDay, shift } from "./dates";
-
-// Delete proof photos from 2 days back and older to keep Firestore lean.
-export async function pruneOldProofPhotos(
-  db: Firestore,
-  uid: string,
-  pairId: string,
-  today: string,
-) {
-  const cutoff = shift(today, -2);
-  const pair = db.collection("pairs").doc(pairId);
-  const [tasksSnap, titlesSnap] = await Promise.all([
-    pair
-      .collection("tasks")
-      .where("ownerId", "==", uid)
-      .where("date", "<=", cutoff)
-      .get(),
-    pair
-      .collection("taskTitles")
-      .where("ownerId", "==", uid)
-      .where("date", "<=", cutoff)
-      .get(),
-  ]);
-  const targets = [...tasksSnap.docs, ...titlesSnap.docs].filter(
-    (d) => d.get("proofPhoto") != null || d.get("proofUrl") != null,
-  );
-  for (let i = 0; i < targets.length; i += 400) {
-    const batch = db.batch();
-    for (const docSnap of targets.slice(i, i + 400)) {
-      batch.update(docSnap.ref, {
-        proofPhoto: null,
-        proofUrl: FieldValue.delete(),
-      });
-    }
-    await batch.commit();
-  }
-}
+import { localDay } from "./dates";
 
 // Recheck membership and the owner's local date inside each transaction.
 // Finalization and backlog creation succeed together, even across two devices.
@@ -99,5 +63,4 @@ export async function sweep(db: Firestore, uid: string, pairId: string) {
       });
     });
   }
-  await pruneOldProofPhotos(db, uid, pairId, today);
 }
