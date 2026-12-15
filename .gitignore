@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env*
+!.env.example
+*.tsbuildinfo
+.firebase/
+*.log
+*.pem
+*.key
+*adminsdk*.json
+*service*ccount*.json
+.vercel/
+references/
+next-env.d.ts

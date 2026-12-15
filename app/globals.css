@@ -1,0 +1,287 @@
+@import "tailwindcss";
+:root {
+  --paper: #f5f2ea;
+  --surface: #fff;
+  --ink: #0f1f1a;
+  --accent: #c9f558;
+  --sky: #c6c9ff;
+  --hair: #d4d7d6;
+  --missed: #ff6b4a;
+  --edge: 2px solid var(--ink);
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    17px/1.6 var(--body),
+    system-ui;
+  width: min(1120px, 90%);
+  margin: auto;
+}
+header,
+footer {
+  padding: 24px 0;
+}
+header {
+  border-bottom: var(--edge);
+}
+footer,
+#steps {
+  border-top: var(--edge);
+}
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+}
+.brand,
+h1,
+h2,
+footer strong {
+  font:
+    800 26px/1.2 var(--display),
+    Georgia;
+}
+.brand {
+  font-size: 32px;
+  gap: 12px;
+}
+.brand span,
+.button,
+small,
+input {
+  border: var(--edge);
+  background: var(--accent);
+  box-shadow: 3px 3px var(--ink);
+}
+.brand span {
+  font: bold 26px/32px system-ui;
+  width: 36px;
+  text-align: center;
+  transform: rotate(-7deg);
+}
+.button,
+.eyebrow,
+small,
+.summary,
+.partner,
+footer,
+h2 span {
+  font:
+    500 14px/1.5 var(--label),
+    system-ui;
+  letter-spacing: 0.04em;
+}
+.button {
+  padding: 12px 22px;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px var(--ink);
+}
+.dark {
+  background: var(--ink);
+  color: white;
+  box-shadow: 3px 3px var(--accent);
+}
+.hero {
+  grid-template-columns: 1.1fr 1fr;
+  gap: 8%;
+  padding: 78px 3% 82px 0;
+}
+.eyebrow,
+small {
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.13em;
+}
+.eyebrow:before {
+  content: "";
+  background: var(--sky);
+  border: var(--edge);
+  display: inline-block;
+  width: 32px;
+  height: 12px;
+  margin-right: 12px;
+}
+h1 {
+  font-size: clamp(40px, 7vw, 84px);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  margin: 28px 0 16px;
+}
+mark {
+  color: inherit;
+  background: linear-gradient(
+    transparent 45%,
+    var(--accent) 45% 85%,
+    transparent 85%
+  );
+}
+.hero p,
+.notice p {
+  font-size: 20px;
+  max-width: 425px;
+  margin-bottom: 24px;
+  line-height: 1.45;
+}
+.sheet,
+.notice {
+  position: relative;
+  background: white;
+  padding: 32px;
+  border: var(--edge);
+  box-shadow: 5px 5px var(--ink);
+}
+.notice {
+  margin: 72px auto;
+  max-width: 520px;
+}
+.notice p {
+  margin-top: 16px;
+}
+.sheet {
+  transform: rotate(2deg);
+}
+.sheet:before {
+  content: "";
+  position: absolute;
+  width: 108px;
+  height: 30px;
+  background: var(--sky);
+  border: var(--edge);
+  left: 36%;
+  top: -17px;
+  transform: rotate(-7deg);
+}
+small {
+  background: var(--sky);
+  padding: 4px 8px;
+  box-shadow: 2px 2px var(--ink);
+}
+.sheet h2 {
+  font-size: 30px;
+}
+.sheet > div:first-child {
+  padding-bottom: 16px;
+  border-bottom: var(--edge);
+}
+label {
+  min-height: 58px;
+  border-bottom: 1px solid var(--hair);
+  font-size: 19px;
+}
+input {
+  appearance: none;
+  background: white;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  box-shadow: none;
+  cursor: pointer;
+}
+input:checked {
+  background: var(--accent);
+}
+input:checked:after {
+  content: "✓";
+  display: block;
+  text-align: center;
+  font: bold 18px/20px system-ui;
+}
+input:checked + span {
+  text-decoration: line-through;
+}
+.summary {
+  margin: 24px 0 8px;
+}
+progress {
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  border: var(--edge);
+  background: white;
+  display: block;
+}
+progress::-webkit-progress-bar {
+  background: white;
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.partner {
+  margin-top: 28px;
+  border-top: var(--edge);
+  padding-top: 20px;
+}
+.partner b {
+  border-radius: 50%;
+  background: var(--sky);
+  border: var(--edge);
+  width: 36px;
+  text-align: center;
+  line-height: 32px;
+}
+#steps {
+  padding: 40px 0 56px;
+}
+h2 span {
+  margin-right: 12px;
+  background: var(--accent);
+  border: var(--edge);
+  padding: 4px;
+}
+li p {
+  margin-top: 12px;
+  max-width: 32ch;
+}
+@media (max-width: 800px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 56px;
+    padding: 40px 0 48px;
+  }
+  .sheet {
+    transform: none;
+    padding: 24px 16px;
+  }
+  .sheet h2 {
+    font-size: 24px;
+  }
+  .partner,
+  .summary {
+    font-size: 12px;
+  }
+  label {
+    font-size: 17px;
+  }
+  header,
+  footer {
+    padding: 16px 0;
+  }
+  .hero p {
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button:active {
+    transform: none;
+  }
+  .button {
+    transition: none;
+  }
+}
