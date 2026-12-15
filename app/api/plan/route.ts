@@ -1,3 +1,4 @@
+import { sweep } from "../../../lib/sweep";
 import { createHash } from "node:crypto";
 import { FieldValue, type DocumentData } from "firebase-admin/firestore";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
@@ -70,6 +71,16 @@ export async function POST(req: Request) {
     const receipt = pair.collection("receipts").doc(uid + "_" + requestId),
       digest = hash(JSON.stringify(data));
     const now = FieldValue.serverTimestamp();
+    if (action === "sweep") {
+      const member = await pair.get();
+      if (
+        member.get("state") !== "active" ||
+        !member.get("memberIds")?.includes(uid)
+      )
+        fail(403, "Pair unavailable.");
+      await sweep(db, uid, pairId);
+      return Response.json({ ok: true });
+    }
     const result = await db.runTransaction(async (tx) => {
       const [membership, profile, prior] = await tx.getAll(pair, me, receipt);
       if (
@@ -89,8 +100,7 @@ export async function POST(req: Request) {
       const current = (await tx.get(day)).data();
       const revision = current?.revision ?? 0;
       if (
-        current?.rest ||
-        current?.committedAt ||
+        (current?.rest && action !== "rest") ||
         current?.finalized ||
         revision !== expectedRevision
       )
@@ -100,6 +110,27 @@ export async function POST(req: Request) {
           revision,
         );
       const ids: string[] = [];
+      const patch: DocumentData = {};
+      const committed = !!current?.committedAt;
+      const originals: string[] = current?.originalIds ?? [];
+      if (
+        ["tick", "rest", "commit", "replace"].includes(action) &&
+        date !== today
+      )
+        fail(409, "Only today can be changed this way.", revision);
+      if (committed && ["rest", "commit", "reconcile"].includes(action))
+        fail(409, "Already committed.", revision);
+      const active = async () =>
+        (
+          await tx.get(
+            tasks.where("ownerId", "==", uid).where("date", "==", date),
+          )
+        ).docs.filter((d) => ["planned", "done"].includes(d.get("status")));
+      function adjust(id: string, delta: number) {
+        if (!committed) return;
+        const key = originals.includes(id) ? "doneCount" : "extraDone";
+        patch[key] = (current?.[key] ?? 0) + delta;
+      }
       function save(
         id: string,
         input: DocumentData,
@@ -119,6 +150,7 @@ export async function POST(req: Request) {
         if (editing)
           tx.update(tasks.doc(id), {
             ...shared,
+            ...(committed ? { changedAfterCommit: true } : {}),
             ...(!f.titleVisible ? { proofUrl: null } : {}),
           });
         else
@@ -127,14 +159,49 @@ export async function POST(req: Request) {
             status: "planned",
             doneAt: null,
             createdAt: now,
-            addedAfterCommit: false,
+            addedAfterCommit: committed,
             changedAfterCommit: false,
           });
         tx.set(titles.doc(id), { ownerId: uid, title: f.title, date });
         ids.push(id);
       }
-      if (action === "add") save(tasks.doc().id, data, null);
-      else if (action === "edit" || action === "remove") {
+      if (action === "commit") {
+        const rows = await active();
+        if (!rows.length) fail(409, "Add a task before committing.", revision);
+        const privateDocs = await tx.getAll(
+          ...rows.map((t) => titles.doc(t.id)),
+        );
+        const snapshot = rows.map((t, i) => ({
+          id: t.id,
+          title: privateDocs[i].get("title"),
+          category: t.get("category"),
+          priority: t.get("priority"),
+        }));
+        ids.push(...rows.map((t) => t.id));
+        tx.create(pair.collection("commitments").doc(day.id), {
+          ownerId: uid,
+          date,
+          committedAt: now,
+          originals: snapshot,
+        });
+        Object.assign(patch, {
+          committedAt: now,
+          originalIds: ids,
+          totalCount: ids.length,
+          doneCount: rows.filter((t) => t.get("status") === "done").length,
+          extraDone: 0,
+        });
+      } else if (action === "rest") {
+        if (typeof data.rest !== "boolean" || data.rest === !!current?.rest)
+          fail(409, "Review your current rest status.", revision);
+        if (
+          data.rest &&
+          (await active()).some((t) => t.get("status") === "done")
+        )
+          fail(409, "Undo completed tasks before resting.", revision);
+        patch.rest = data.rest;
+      } else if (action === "add") save(tasks.doc().id, data, null);
+      else if (["edit", "remove", "tick", "replace"].includes(action)) {
         if (!valid(taskId)) fail(400, "Invalid task.");
         const ref = tasks.doc(taskId),
           task = (await tx.get(ref)).data();
@@ -142,10 +209,37 @@ export async function POST(req: Request) {
           !task ||
           task.ownerId !== uid ||
           task.date !== date ||
-          task.status !== "planned"
+          !["planned", "done"].includes(task.status)
         )
           fail(403, "Task is unavailable.");
         if (action === "edit") save(taskId, data, task.routineId, true);
+        else if (action === "tick") {
+          if (typeof data.done !== "boolean")
+            fail(400, "Choose a completion state.");
+          const delta = Number(data.done) - Number(task.status === "done");
+          if (!delta) fail(409, "Task already updated.", revision);
+          adjust(taskId, delta);
+          tx.update(ref, {
+            status: data.done ? "done" : "planned",
+            doneAt: data.done ? now : null,
+            updatedAt: now,
+            revision: revision + 1,
+          });
+          ids.push(taskId);
+        } else if (committed) {
+          if (action === "replace" && !originals.includes(taskId))
+            fail(409, "Only original goals can be replaced.", revision);
+          if (task.status === "done") adjust(taskId, -1);
+          tx.update(ref, {
+            status: "dropped",
+            doneAt: null,
+            updatedAt: now,
+            revision: revision + 1,
+          });
+          ids.push(taskId);
+          if (action === "replace") save(tasks.doc().id, data, null);
+        } else if (action === "replace")
+          fail(409, "This is still a draft.", revision);
         else {
           if (task.routineId)
             tx.update(ref, {
@@ -225,6 +319,7 @@ export async function POST(req: Request) {
                 extraDone: 0,
               }
             : {}),
+          ...patch,
           revision: answer.revision,
         },
         { merge: true },

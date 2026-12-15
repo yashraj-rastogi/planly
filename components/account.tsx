@@ -217,8 +217,14 @@ export default function Account() {
         <Link href="/">← Back to Planly</Link>
       </section>
     );
-  return pair?.state === "active" && path === "/today" ? (
+  const partnerId = pair?.memberIds.find((id) => id !== user.uid);
+  return pair?.state === "active" && partnerId && path === "/today" ? (
     <Planner
+      partner={{
+        uid: partnerId,
+        zone: pair.members[partnerId].timezone,
+        name: pair.members[partnerId].displayName,
+      }}
       key={pair.id + user.uid}
       user={user}
       pairId={pair.id}

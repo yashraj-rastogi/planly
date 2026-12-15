@@ -21,7 +21,8 @@ Build in order. Check off work only after verification. Each phase includes manu
 - **Pass** — One occurrence per date, no regenerated skip, no private title exposure, correct priority order and draft-only tomorrow.
 
 ## Phase 3 — Commitment and live progress
-- [ ] F4–F6, F9, F20, F21, F25, F29. Implement snapshots, counters, statuses, rest, live S3 and S6, date reconciliation and backlog creation.
+- [x] F4–F6, F9, F20, F21, F25, F29. Implement snapshots, counters, statuses, rest, live S3 and S6, date reconciliation and backlog creation.
+- [ ] Verify with live accounts after deploying updated rules. Nudge controls follow with Phase 4.
 - **Manual** — Run UF9 with both accounts. Simulate midnight, a sleeping tab and different timezones using test clocks.
 - **Pass** — Both screens show 3/5 plus one extra. Concurrent commit and edit respect revisions. Rest suppresses missed work. Rollover works even when the owner is absent.
 

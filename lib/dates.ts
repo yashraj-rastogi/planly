@@ -22,3 +22,17 @@ export function readable(date: string) {
     day: "numeric",
   });
 }
+
+// Locate the next calendar boundary without assuming a 24-hour local day.
+export function toMidnight(zone: string, now = Date.now()) {
+  const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: zone });
+  const date = fmt.format(now);
+  let low = now,
+    high = now + 48 * 3600000;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (fmt.format(mid) === date) low = mid;
+    else high = mid;
+  }
+  return high - now;
+}

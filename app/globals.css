@@ -453,3 +453,106 @@ button:disabled {
   overflow-wrap: anywhere;
   margin-bottom: 24px;
 }
+.scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+.scores .partnerDrafts {
+  margin: 0;
+}
+.score {
+  background: white;
+  border: var(--edge);
+  box-shadow: 4px 4px var(--ink);
+  padding: 20px;
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+.score strong {
+  font:
+    800 24px var(--display),
+    Georgia;
+}
+.score b,
+.flags span,
+.draft .tick {
+  display: inline-block;
+  background: var(--sky);
+  font:
+    500 14px var(--label),
+    system-ui;
+  border: 1px solid;
+  padding: 6px 9px;
+  margin: 6px 6px 6px 0;
+  text-decoration: none;
+}
+.score progress {
+  margin: 10px 0;
+}
+.score p,
+.panel .score p {
+  margin: 6px 0;
+}
+.score .finished,
+.flags .finished {
+  background: var(--accent);
+}
+.score .missed,
+.flags .missed {
+  background: white;
+  border: 2px solid var(--missed);
+}
+.actions,
+.daypick {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.daypick input {
+  width: auto;
+  height: 44px;
+  appearance: auto;
+  padding: 4px;
+}
+.partnerDrafts article {
+  margin-top: 20px;
+}
+button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 760px) {
+  .scores {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .score {
+    padding: 12px;
+  }
+  .score strong {
+    font-size: 19px;
+  }
+  .score b {
+    margin: 4px 0;
+  }
+  .actions {
+    gap: 10px;
+  }
+}
+.originals {
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: 10px;
+}
+.originals summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px 0;
+  text-decoration: underline;
+}
+.draft h2 {
+  margin: 0 0 16px;
+}

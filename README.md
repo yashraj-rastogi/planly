@@ -1,6 +1,6 @@
 # Planly
 
-A daily study planner for two friends. Phase 2 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Commitments and completion tracking follow in Phase 3.
+A daily study planner for two friends. Phase 3 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
 
 ## Local preview
 
@@ -32,3 +32,12 @@ WhatsApp sharing opens a draft only. A localhost link works on the same computer
 Open My plan in two windows with the same account. Add a private High priority task. Verify its title appears in both windows and the other account sees only Private task and the category under My partner. Change visibility and edit the title. Confirm both windows update without refreshing.
 
 On Tomorrow select the matching weekday and create a routine. Reopen the date on both devices and check there is one occurrence. Skip it and reload. End the routine to stop new occurrences. Existing drafts are preserved until skipped separately. Each day follows the profile timezone captured at first sign-in. Commit and check-off controls are scheduled for Phase 3.
+
+## Check commitments and rollover
+
+1. With two Google accounts in separate browser profiles, open Today and My partner. Add five tasks. Confirm rest, check that drafts pause for both people, then undo rest.
+2. Mark one task done and commit. Check two more, drop the two unfinished originals and complete one extra. Both accounts should see 3 of 5 committed (60%) plus one extra. Reload to confirm. Open the original wording from the owner's account only.
+3. Edit one title and replace a different goal. A replacement drops its original and creates an extra. Tomorrow stays draft-only.
+4. Leave unfinished work overnight. A partner can see missed work on the past date even before the owner returns. Opening Today as the owner finalizes past days and creates backlog records once. Rested days and dropped goals do not enter the backlog.
+
+The emulator suite covers concurrent updates, private snapshots and repeated rollover. Calendar tests cover different timezones, daylight saving transitions and suspended clocks. Use a test project to verify live Google accounts. Review and deploy the updated Firestore rules before live testing. Backlog recovery and nudges follow in Phase 4.

@@ -187,7 +187,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   await plan("endRoutine", 7, { routineId, routineRevision: 1 });
   assert.deepEqual((await plan("reconcile", 0, { date: tomorrow })).ids, []);
   await plan("add", 0, { ...task, date: tomorrow });
-  await plan("tick", 1, { date: tomorrow }, 400);
+  await plan("tick", 1, { date: tomorrow }, 409);
   await plan("add", 0, { ...task, date: "2000-01-01" }, 409);
   const selected = new Date(tomorrow + "T12:00Z").getUTCDay() || 7;
   await plan("routine", 8, { ...task, weekdays: [selected] });
@@ -207,6 +207,122 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     ),
     "Edited occurrence",
   );
+  // UF9: edits cannot change the snapshot or the original denominator.
+  let rev = 9;
+  const ids: string[] = [];
+  await plan("commit", rev, {}, 409);
+  for (let i = 0; i < 5; i++)
+    ids.push(
+      (await plan("add", rev++, { ...task, title: "Private " + i })).ids[0],
+    );
+  await plan("rest", rev++, { rest: true });
+  await plan("add", rev, task, 409);
+  await plan("commit", rev, {}, 409);
+  await plan("rest", rev++, { rest: false });
+  await plan("tick", rev++, { taskId: ids[0], done: true });
+  await plan("rest", rev, { rest: true }, 409);
+  const commit = { requestId: "commit-once" };
+  await plan("commit", rev, commit);
+  await plan("commit", rev++, commit);
+  await plan("commit", rev, {}, 409);
+  await plan("rest", rev, { rest: true }, 409);
+  await plan("edit", rev++, { ...task, taskId: ids[0] });
+  const snapPath = path + "/commitments/" + a.uid + "_" + date;
+  const frozen = (await a.db.doc(snapPath).get()).get("originals");
+  assert.equal(frozen.length, 5);
+  assert.equal(
+    frozen.find((v: { id: string }) => v.id === ids[0]).title,
+    "Private 0",
+  );
+  await assertFails(winner.db.doc(snapPath).get());
+  assert.equal(
+    (await winner.db.doc(path + "/tasks/" + ids[0]).get()).get(
+      "changedAfterCommit",
+    ),
+    true,
+  );
+  for (const taskId of ids.slice(1, 3))
+    await plan("tick", rev++, { taskId, done: true });
+  await plan("remove", rev++, { taskId: ids[3] });
+  const extra = (await plan("replace", rev++, { ...task, taskId: ids[4] }))
+    .ids[1];
+  assert.equal(
+    (await winner.db.doc(path + "/tasks/" + extra).get()).get(
+      "addedAfterCommit",
+    ),
+    true,
+  );
+  for (const done of [true, false, true])
+    await plan("tick", rev++, { taskId: extra, done });
+  const score = (
+    await winner.db.doc(path + "/days/" + a.uid + "_" + date).get()
+  ).data()!;
+  assert.deepEqual(
+    [score.doneCount, score.totalCount, score.extraDone],
+    [3, 5, 1],
+  );
+  await plan("commit", 3, { date: tomorrow }, 409);
+  // An incomplete and a rested day, both closed while the app slept.
+  const past = ["2001-02-01", "2001-02-02"];
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [index, day] of past.entries()) {
+      await db
+        .doc(path + "/days/" + a.uid + "_" + day)
+        .set({
+          ownerId: a.uid,
+          date: day,
+          finalized: false,
+          revision: 1,
+          rest: index === 1,
+          committedAt: index === 0 ? new Date() : null,
+          totalCount: 1,
+          doneCount: 0,
+        });
+      await db
+        .doc(path + "/tasks/old" + index)
+        .set({ ownerId: a.uid, date: day, status: "planned", revision: 1 });
+    }
+  });
+  await Promise.all([plan("sweep", 0), plan("sweep", 0)]);
+  const backlog = path + "/backlog/old0";
+  assert.equal((await a.db.doc(backlog).get()).get("state"), "open");
+  await assertFails(winner.db.doc(backlog).get());
+  assert.equal(
+    (await a.db.doc(path + "/tasks/old0").get()).get("status"),
+    "missed",
+  );
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    assert.equal(
+      (
+        await ctx
+          .firestore()
+          .collection(path + "/backlog")
+          .get()
+      ).size,
+      1,
+    );
+  });
+  const draft = (await plan("add", 0, task, 200, winner.token)).ids[0];
+  const concurrent = await Promise.all(
+    ["commit", "edit"].map(async (action) => {
+      const r = await fetch(url + "/api/plan", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + winner.token },
+        body: JSON.stringify({
+          ...task,
+          taskId: draft,
+          action,
+          date,
+          pairId,
+          requestId: crypto.randomUUID(),
+          expectedRevision: 1,
+        }),
+      });
+      return r.status;
+    }),
+  );
+  assert.deepEqual(concurrent.sort(), [200, 409]);
   await api(other.token, "leave", { pairId, requestId: "x" }, 403);
   await api(
     a.token,

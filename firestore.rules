@@ -9,6 +9,8 @@ service cloud.firestore {
   match /users/{uid}/routines/{id} { allow read: if request.auth != null && request.auth.uid == uid; }
   match /pairs/{pairId}/tasks/{id} { allow read: if active(pairId); }
   match /pairs/{pairId}/days/{id} { allow read: if active(pairId); }
+  match /pairs/{pairId}/commitments/{id} { allow get: if active(pairId) && resource.data.ownerId == request.auth.uid; }
+  match /pairs/{pairId}/backlog/{id} { allow read: if active(pairId) && resource.data.ownerId == request.auth.uid; }
   match /pairs/{pairId}/taskTitles/{id} { allow read: if active(pairId) && resource.data.ownerId == request.auth.uid; }
   match /users/{uid} {
     allow get: if request.auth != null && request.auth.uid == uid;
