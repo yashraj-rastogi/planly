@@ -1,6 +1,7 @@
 import Diagnostics from "../components/diagnostics";
 import Shell from "../components/shell";
 import { ServiceWorkerRegister } from "../components/pwa";
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
@@ -62,6 +63,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Link href="/terms">Terms</Link>
           <Diagnostics />
         </footer>
+        <Analytics />
       </body>
     </html>
   );
