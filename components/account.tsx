@@ -1,4 +1,5 @@
 "use client";
+import Planner, { PartnerDrafts } from "./planner";
 import { useState, useEffect } from "react";
 import {
   onAuthStateChanged,
@@ -24,7 +25,7 @@ type Pair = {
   inviteCode: string;
   inviteExpiresAt: Timestamp;
   memberIds: string[];
-  members: Record<string, { displayName: string }>;
+  members: Record<string, { displayName: string; timezone: string }>;
 };
 
 async function post(user: User, action: string, data: object = {}) {
@@ -216,7 +217,14 @@ export default function Account() {
         <Link href="/">← Back to Planly</Link>
       </section>
     );
-  return (
+  return pair?.state === "active" && path === "/today" ? (
+    <Planner
+      key={pair.id + user.uid}
+      user={user}
+      pairId={pair.id}
+      zone={pair.members[user.uid].timezone || "Asia/Kolkata"}
+    />
+  ) : (
     <Pairing
       key={pair ? pair.id + pair.inviteCode + pair.state : "new"}
       user={user}
@@ -358,10 +366,14 @@ function Pairing({ user, pair }: { user: User; pair: Pair | null }) {
           ) : (
             <>
               <h2>{partner && pair.members[partner].displayName}</h2>
-              <p>
-                Your study partner is connected. Daily planning is coming in
-                Phase 2.
-              </p>
+              {partner && (
+                <PartnerDrafts
+                  key={pair.id}
+                  uid={partner}
+                  zone={pair.members[partner].timezone}
+                  pairId={pair.id}
+                />
+              )}
             </>
           )}
           {confirming ? (

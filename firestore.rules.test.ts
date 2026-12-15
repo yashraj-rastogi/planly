@@ -118,6 +118,95 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   const [winner, other] = results[0].status === 200 ? [b, c] : [c, b];
   await assertSucceeds(winner.db.doc(path).get());
   await assertFails(other.db.doc(path).get());
+  const date = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+  const tomorrow = new Date(Date.parse(date) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const task = {
+    title: "Hidden note",
+    category: "DSA",
+    priority: "medium",
+    titleVisible: false,
+  };
+  async function plan(
+    action: string,
+    expectedRevision: number,
+    fields: object = {},
+    status = 200,
+    token = a.token,
+  ) {
+    const response = await fetch(url + "/api/plan", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: JSON.stringify({
+        action,
+        pairId,
+        date,
+        expectedRevision,
+        requestId: crypto.randomUUID(),
+        ...fields,
+      }),
+    });
+    const result = await response.json();
+    assert.equal(response.status, status, JSON.stringify(result));
+    return result;
+  }
+  await plan("add", 0, task, 403, other.token);
+  const add = { ...task, requestId: "first" };
+  const id = (await plan("add", 0, add)).ids[0];
+  assert.equal((await plan("add", 0, add)).ids[0], id);
+  await plan("add", 0, { ...add, title: "other" }, 409);
+  await plan("add", 0, task, 409);
+  const shared = path + "/tasks/" + id,
+    secret = path + "/taskTitles/" + id;
+  assert.equal((await winner.db.doc(shared).get()).get("title"), null);
+  assert.equal((await a.db.doc(secret).get()).get("title"), task.title);
+  await assertFails(winner.db.doc(secret).get());
+  await assertFails(other.db.doc(shared).get());
+  await assertFails(a.db.doc(shared).update({ title: "x" }));
+  await plan("edit", 0, { ...task, taskId: id }, 403, winner.token);
+  await plan("edit", 1, { ...task, taskId: id, titleVisible: true });
+  assert.equal((await winner.db.doc(shared).get()).get("title"), task.title);
+  await plan("edit", 2, { ...task, taskId: id });
+  assert.equal((await winner.db.doc(shared).get()).get("title"), null);
+  await plan("remove", 3, { taskId: id });
+  assert.equal((await a.db.doc(shared).get()).exists, false);
+  const routineId = (
+    await plan("routine", 4, { ...task, weekdays: [1, 2, 3, 4, 5, 6, 7] })
+  ).ids[0];
+  await assertFails(
+    winner.db.doc("users/" + a.uid + "/routines/" + routineId).get(),
+  );
+  const generated = await plan("reconcile", 5);
+  assert.equal(generated.ids.length, 1);
+  assert.deepEqual((await plan("reconcile", 6)).ids, []);
+  await plan("remove", 6, { taskId: generated.ids[0] });
+  assert.deepEqual((await plan("reconcile", 7)).ids, []);
+  await plan("endRoutine", 7, { routineId, routineRevision: 1 });
+  assert.deepEqual((await plan("reconcile", 0, { date: tomorrow })).ids, []);
+  await plan("add", 0, { ...task, date: tomorrow });
+  await plan("tick", 1, { date: tomorrow }, 400);
+  await plan("add", 0, { ...task, date: "2000-01-01" }, 409);
+  const selected = new Date(tomorrow + "T12:00Z").getUTCDay() || 7;
+  await plan("routine", 8, { ...task, weekdays: [selected] });
+  assert.deepEqual((await plan("reconcile", 9)).ids, []);
+  const scheduled = await plan("reconcile", 1, { date: tomorrow });
+  assert.equal(scheduled.ids.length, 1);
+  await plan("edit", 2, {
+    ...task,
+    date: tomorrow,
+    taskId: scheduled.ids[0],
+    title: "Edited occurrence",
+  });
+  assert.deepEqual((await plan("reconcile", 3, { date: tomorrow })).ids, []);
+  assert.equal(
+    (await a.db.doc(path + "/taskTitles/" + scheduled.ids[0]).get()).get(
+      "title",
+    ),
+    "Edited occurrence",
+  );
   await api(other.token, "leave", { pairId, requestId: "x" }, 403);
   await api(
     a.token,
@@ -146,6 +235,8 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     );
   });
   for (const u of [a, winner]) await assertFails(u.db.doc(path).get());
+  await assertFails(winner.db.doc(path + "/tasks/" + generated.ids[0]).get());
+  await plan("add", 0, add, 403);
   const fresh = await api(a.token, "create", {}, 200);
   assert.notEqual(fresh.pairId, pairId);
   const race = await Promise.all([

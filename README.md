@@ -1,6 +1,6 @@
 # Planly
 
-A daily study planner for two friends. Phase 1 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Daily planning is scheduled for Phase 2.
+A daily study planner for two friends. Phase 2 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Commitments and completion tracking follow in Phase 3.
 
 ## Local preview
 
@@ -26,3 +26,9 @@ Hosting is deferred. See ROADMAP.md for the roadmap.
 4. Unpair and confirm both return to Pair. Create another invite and cancel it. Check that the cancelled code is no longer usable.
 
 WhatsApp sharing opens a draft only. A localhost link works on the same computer. For another device, use the six-character code on a reachable installation.
+
+## Check daily planning
+
+Open My plan in two windows with the same account. Add a private High priority task. Verify its title appears in both windows and the other account sees only Private task and the category under My partner. Change visibility and edit the title. Confirm both windows update without refreshing.
+
+On Tomorrow select the matching weekday and create a routine. Reopen the date on both devices and check there is one occurrence. Skip it and reload. End the routine to stop new occurrences. Existing drafts are preserved until skipped separately. Each day follows the profile timezone captured at first sign-in. Commit and check-off controls are scheduled for Phase 3.

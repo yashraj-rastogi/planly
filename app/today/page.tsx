@@ -1,5 +1,5 @@
 export { default } from "../../components/account";
 export const metadata = {
   title: "Today | Planly",
-  description: "Sign in to manage your Planly study partnership.",
+  description: "Draft today’s tasks and plan tomorrow’s study routines.",
 };

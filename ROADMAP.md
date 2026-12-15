@@ -16,7 +16,7 @@ Build in order. Check off work only after verification. Each phase includes manu
 - **Pass** — Landing stays public. A third account cannot reuse the code. Concurrent joins have one winner. Former members lose access. Re-pair for Phase 2.
 
 ## Phase 2 — Daily planning
-- [ ] F3, F7, F11, F22–F24. Build S3 drafts, priorities, recurrence, Tomorrow, E6 transaction foundation and owner-private data rules.
+- [x] F3, F7, F11, F22–F24. Build S3 drafts, priorities, recurrence, Tomorrow, E6 transaction foundation and owner-private data rules.
 - **Manual** — Open phone and laptop together. Generate the same weekday twice, skip one date, end the routine and inspect a hidden task from the partner account.
 - **Pass** — One occurrence per date, no regenerated skip, no private title exposure, correct priority order and draft-only tomorrow.
 
