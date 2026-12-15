@@ -1,0 +1,403 @@
+"use client";
+import { useState, useEffect } from "react";
+import {
+  onAuthStateChanged,
+  signOut,
+  signInWithPopup,
+  GoogleAuthProvider,
+  type User,
+} from "firebase/auth";
+import {
+  doc,
+  getDocFromServer,
+  onSnapshot,
+  type Timestamp,
+} from "firebase/firestore";
+import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { firebaseClient } from "../lib/firebase-client";
+import { invite } from "../lib/invite";
+
+type Pair = {
+  id: string;
+  state: "waiting" | "active";
+  inviteCode: string;
+  inviteExpiresAt: Timestamp;
+  memberIds: string[];
+  members: Record<string, { displayName: string }>;
+};
+
+async function post(user: User, action: string, data: object = {}) {
+  const res = await fetch("/api/pair/" + action, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + (await user.getIdToken()),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error);
+}
+function query() {
+  return invite(new URLSearchParams(location.search).get("code"));
+}
+export function AccountLink() {
+  const [user, set] = useState<User | null>(null);
+  useEffect(() => {
+    try {
+      return onAuthStateChanged(firebaseClient().auth, set);
+    } catch {}
+  }, []);
+  return user ? (
+    <div className="flex items-center gap-3">
+      <Link href="/today">My plan</Link>
+      <button
+        className="button dark"
+        onClick={async () => {
+          await signOut(firebaseClient().auth);
+          location.replace("/");
+        }}
+      >
+        Sign out
+      </button>
+    </div>
+  ) : (
+    <Link className="button dark" href="/login">
+      Sign in ↗
+    </Link>
+  );
+}
+
+export default function Account() {
+  const path = usePathname(),
+    router = useRouter();
+  const [session, set] = useState<{
+    user: User | null;
+    pair: Pair | null;
+  } | null>(null);
+  const [error, report] = useState("");
+  const [busy, lock] = useState(false);
+  useEffect(() => {
+    let live = true,
+      stopProfile = () => {},
+      stopPair = () => {},
+      revision = 0;
+    const problem = () => {
+      if (live)
+        report("Could not load your account. Check your connection and retry.");
+    };
+    try {
+      const { auth, db } = firebaseClient();
+      const off = onAuthStateChanged(auth, async (user) => {
+        const current = ++revision;
+        stopProfile();
+        stopPair();
+        set(null);
+        const code = query(),
+          suffix = code ? "?code=" + code : "";
+        if (!user) {
+          if (path != "/login") router.replace("/login" + suffix);
+          else set({ user: null, pair: null });
+          return;
+        }
+        try {
+          await post(user, "session", {
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          });
+          if (!live || current !== revision) return;
+          let version = 0;
+          stopProfile = onSnapshot(
+            doc(db, "users", user.uid),
+            (snap) => {
+              const generation = ++version;
+              stopPair();
+              set(null);
+              const id = snap.data()?.pairId;
+              if (!id) {
+                if (path != "/pair") router.replace("/pair" + suffix);
+                else set({ user, pair: null });
+                return;
+              }
+              stopPair = onSnapshot(
+                doc(db, "pairs", id),
+                (p) => {
+                  const pair = { ...p.data(), id } as Pair;
+                  const target =
+                    pair.state === "waiting"
+                      ? path === "/partner"
+                        ? path
+                        : "/pair"
+                      : ["/partner", "/settings"].includes(path)
+                        ? path
+                        : "/today";
+                  if (path !== target) router.replace(target);
+                  else set({ user, pair });
+                },
+                async () => {
+                  if (!live || generation !== version || current !== revision)
+                    return;
+                  set(null);
+                  try {
+                    const latest = await getDocFromServer(
+                      doc(db, "users", user.uid),
+                    );
+                    if (!live || generation !== version || current !== revision)
+                      return;
+                    if (!latest.data()?.pairId) {
+                      if (path === "/pair") set({ user, pair: null });
+                      else router.replace("/pair");
+                    } else problem();
+                  } catch {
+                    problem();
+                  }
+                },
+              );
+            },
+            problem,
+          );
+        } catch {
+          problem();
+        }
+      });
+      return () => {
+        live = false;
+        off();
+        stopProfile();
+        stopPair();
+      };
+    } catch {
+      queueMicrotask(() =>
+        report(
+          "Firebase is not configured. Add the web settings or use the local emulators.",
+        ),
+      );
+    }
+  }, [path, router]);
+  if (!session)
+    return (
+      <section className="notice" role="status">
+        {error || "Loading your account…"}
+        {error && (
+          <button className="button" onClick={() => location.reload()}>
+            Retry
+          </button>
+        )}
+      </section>
+    );
+  const { user, pair } = session;
+  if (!user)
+    return (
+      <section className="notice">
+        <h2>Welcome to Planly</h2>
+        <p>Sign in to connect with your study partner.</p>
+        <button
+          className="button"
+          disabled={busy}
+          onClick={async () => {
+            lock(true);
+            report("");
+            try {
+              await signInWithPopup(
+                firebaseClient().auth,
+                new GoogleAuthProvider(),
+              );
+            } catch (e) {
+              if ((e as { code: string }).code !== "auth/popup-closed-by-user")
+                report("Sign-in failed. Allow pop-ups and try again.");
+            } finally {
+              lock(false);
+            }
+          }}
+        >
+          Continue with Google
+        </button>
+        <p role="alert">{error}</p>
+        <Link href="/">← Back to Planly</Link>
+      </section>
+    );
+  return (
+    <Pairing
+      key={pair ? pair.id + pair.inviteCode + pair.state : "new"}
+      user={user}
+      pair={pair}
+    />
+  );
+}
+
+function Pairing({ user, pair }: { user: User; pair: Pair | null }) {
+  const [code, edit] = useState(query);
+  const [message, say] = useState("");
+  const [busy, lock] = useState(false);
+  const [confirming, confirm] = useState(false);
+  const expiry = pair?.inviteExpiresAt.toMillis() ?? 0;
+  const [expired, expire] = useState(() => expiry <= Date.now());
+  useEffect(() => {
+    const timer = setTimeout(
+      () => expire(true),
+      Math.max(0, expiry - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [expiry]);
+  async function run(action: string, body: object = {}) {
+    lock(true);
+    say("");
+    try {
+      await post(user, action, body);
+      if (action === "leave") location.replace("/pair");
+    } catch (e) {
+      say(e instanceof Error ? e.message : "Please retry.");
+    } finally {
+      lock(false);
+    }
+  }
+  const waiting = pair?.state === "waiting";
+  const partner = pair?.memberIds.find((id) => id !== user.uid);
+  const share = pair
+    ? "https://wa.me/?text=" +
+      encodeURIComponent(
+        "Join me on Planly with code " +
+          pair.inviteCode +
+          " " +
+          location.origin +
+          "/pair?code=" +
+          pair.inviteCode,
+      )
+    : "";
+  return (
+    <section className="account">
+      <div className="eyebrow">{user.displayName || user.email}</div>
+      <h1>
+        {!pair
+          ? "Pair up."
+          : waiting
+            ? "Waiting for your partner."
+            : "You’re paired."}
+      </h1>
+      {!pair ? (
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="panel">
+            <h2>Create a code</h2>
+            <p>
+              Invite one friend. Your code works once and expires in seven days.
+            </p>
+            <button
+              disabled={busy}
+              className="button"
+              onClick={() => run("create")}
+            >
+              Create code
+            </button>
+          </div>
+          <form
+            className="panel"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy) run("join", { code });
+            }}
+          >
+            <h2>Enter a code</h2>
+            <label htmlFor="invite">Six-character invite</label>
+            <input
+              id="invite"
+              required
+              value={code}
+              maxLength={6}
+              autoComplete="off"
+              onChange={(e) => edit(e.target.value.toUpperCase())}
+            />
+            <button disabled={busy} className="button dark">
+              Join
+            </button>
+          </form>
+        </div>
+      ) : (
+        <div className="panel">
+          {waiting ? (
+            <>
+              {expired ? (
+                <p>Invite expired. Regenerate your code to share it again.</p>
+              ) : (
+                <>
+                  <h2 className="tracking-widest">{pair.inviteCode}</h2>
+                  <p>Expires {new Date(expiry).toLocaleString()}</p>
+                  <button
+                    className="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(pair.inviteCode);
+                        say("Copied.");
+                      } catch {
+                        say("Select the code above to copy manually.");
+                      }
+                    }}
+                  >
+                    Copy code
+                  </button>
+                  <a
+                    className="button dark"
+                    href={share}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Share invite on WhatsApp ↗
+                  </a>
+                  <p>Opens a draft. Choose your friend and tap Send.</p>
+                </>
+              )}
+              <button
+                disabled={busy}
+                className="underline"
+                onClick={() =>
+                  run("rotate", { pairId: pair.id, code: pair.inviteCode })
+                }
+              >
+                Regenerate code
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>{partner && pair.members[partner].displayName}</h2>
+              <p>
+                Your study partner is connected. Daily planning is coming in
+                Phase 2.
+              </p>
+            </>
+          )}
+          {confirming ? (
+            <div role="group" aria-label="Confirm change">
+              <p>
+                {waiting
+                  ? "This will invalidate the invite."
+                  : "Both of you will lose access to shared history. Private routines and reflections stay with you."}
+              </p>
+              <button
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  run("leave", {
+                    pairId: pair.id,
+                    requestId: crypto.randomUUID(),
+                    expectedState: pair.state,
+                  })
+                }
+              >
+                {waiting ? "Confirm cancellation" : "Confirm unpair"}
+              </button>
+              <button onClick={() => confirm(false)}>Go back</button>
+            </div>
+          ) : (
+            <button
+              className="underline"
+              disabled={busy}
+              onClick={() => confirm(true)}
+            >
+              {waiting ? "Cancel invite" : "Unpair"}
+            </button>
+          )}
+        </div>
+      )}
+      <p role="status">{busy ? "Working…" : message}</p>
+    </section>
+  );
+}

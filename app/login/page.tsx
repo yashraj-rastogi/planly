@@ -1,14 +1,5 @@
-import Notice from "../../components/notice";
+export { default } from "../../components/account";
 export const metadata = {
-  title: "Sign in | Planly",
-  description:
-    "Google sign-in is coming in Phase 1. For now, try the sample plan on the home page.",
+  title: "Login | Planly",
+  description: "Sign in to manage your Planly study partnership.",
 };
-export default function Page() {
-  return (
-    <Notice title="Sign in">
-      Google sign-in is coming in Phase 1. For now, try the sample plan on the
-      home page.
-    </Notice>
-  );
-}

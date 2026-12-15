@@ -285,3 +285,59 @@ li p {
     transition: none;
   }
 }
+.account {
+  max-width: 850px;
+  margin: 64px auto;
+  overflow-wrap: anywhere;
+}
+.account h1 {
+  font-size: clamp(40px, 6vw, 64px);
+  margin-bottom: 32px;
+}
+.panel {
+  background: white;
+  border: var(--edge);
+  padding: clamp(16px, 3vw, 32px);
+  box-shadow: 5px 5px var(--ink);
+  min-width: 0;
+}
+.panel p,
+.account [role="status"] {
+  margin: 16px 0;
+}
+button {
+  cursor: pointer;
+  min-height: 44px;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.panel button,
+.panel a {
+  margin: 8px 12px 8px 0;
+}
+#invite {
+  display: block;
+  width: 100%;
+  height: 48px;
+  letter-spacing: 0.2em;
+  padding: 8px;
+  margin: 8px 0;
+}
+#invite:focus {
+  outline-color: var(--accent);
+  box-shadow: 3px 3px var(--ink);
+}
+@media (max-width: 480px) {
+  header .button {
+    padding: 10px 12px;
+  }
+  .brand {
+    font-size: 24px;
+    gap: 6px;
+  }
+  header a {
+    font-size: 15px;
+  }
+}

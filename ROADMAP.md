@@ -10,7 +10,8 @@ Build in order. Check off work only after verification. Each phase includes manu
 - **Pass** — Local and hosted shells load, checks pass and private access is denied.
 
 ## Phase 1 — Entry and pairing
-- [ ] F1, F2, F10, F19 invite sharing and F27. Build S1, S11, S2, waiting S6 and leave control. Implement E1, E2, E4 and E5.
+- [x] F1, F2, F10, F19 invite sharing and F27. Build S1, S11, S2, waiting S6 and leave control. Implement E1, E2, E4 and E5.
+- [ ] Verify live Google accounts and deploy the rules after local credentials are configured.
 - **Manual** — Sign in with two test accounts. Open an invite signed out, rotate it, join with the replacement and unpair. Deploy tested rules with Firebase CLI.
 - **Pass** — Landing stays public. A third account cannot reuse the code. Concurrent joins have one winner. Former members lose access. Re-pair for Phase 2.
 

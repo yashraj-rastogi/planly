@@ -1,3 +1,4 @@
+import { AccountLink } from "../components/account";
 import localFont from "next/font/local";
 import Link from "next/link";
 import "./globals.css";
@@ -31,9 +32,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Link href="/" className="brand">
             <span aria-hidden>✓</span>Planly
           </Link>
-          <Link className="button dark" href="/login">
-            Sign in ↗
-          </Link>
+          <AccountLink />
         </header>
         <main className="flex-1">{children}</main>
         <footer className="flex items-center gap-6">
