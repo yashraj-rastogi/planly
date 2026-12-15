@@ -448,7 +448,7 @@ function Pairing({
     : "";
   return (
     <section className="account">
-      <div className="eyebrow">Partner - {user.displayName}</div>
+      <div className="eyebrow">{user.displayName}</div>
       {!settings && (
         <h1>
           {!pair
