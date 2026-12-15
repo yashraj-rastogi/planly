@@ -1,4 +1,4 @@
-const CACHE = "planlyyy-static-v1";
+const CACHE = "planlyyy-static-" + (new URL(self.location.href).searchParams.get("v") || "v2");
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -10,7 +10,6 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)),
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
@@ -79,4 +78,8 @@ self.addEventListener("fetch", (event) => {
         }),
     ),
   );
+});
+
+self.addEventListener("message", event=>{
+ if(event.data==="ACTIVATE")event.waitUntil(self.skipWaiting());
 });

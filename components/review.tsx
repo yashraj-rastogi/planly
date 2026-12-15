@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   collection,
+  getDocs,
   doc,
   onSnapshot,
   query,
@@ -13,7 +14,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { signOut, type User } from "firebase/auth";
-import { firebaseClient } from "../lib/firebase-client";
+import { apiFetch, firebaseClient } from "../lib/firebase-client";
 import { clearAccountQueue } from "../lib/offline-queue";
 import {
   localDay,
@@ -157,16 +158,57 @@ function WeekData({
     useState<{ ownerId: string; date: string; status: string }[]>();
   const [failed, error] = useState(false);
   const [selected, pick] = useState("");
+  const first = shift(new Date(pairedAt).toISOString().slice(0, 10), -1);
+  const memberKey = JSON.stringify(people.map((p) => p.uid));
   useEffect(() => {
     const pair = doc(firebaseClient().db, "pairs", pairId);
+    let live = true;
+    const days = collection(pair, "days");
+    const range = (from: string, to: string) =>
+      query(days, where("date", ">=", from), where("date", "<", to));
+    let recent: ResultDayMap | undefined;
+    let older: ResultDayMap | undefined;
+    const publish = () => {
+      if (live && recent && older) set({ ...older, ...recent });
+    };
     const a = onSnapshot(
-      collection(pair, "days"),
-      (s) =>
-        set(
-          Object.fromEntries(s.docs.map((d) => [d.id, d.data() as ResultDay])),
-        ),
+      range(start, shift(start, 7)),
+      (s) => {
+        recent = Object.fromEntries(
+          s.docs.map((d) => [d.id, d.data() as ResultDay]),
+        );
+        publish();
+      },
       () => error(true),
     );
+    // Earlier weeks are closed. Read backwards only until both streaks have broken.
+    async function previous() {
+      const history: ResultDayMap = {};
+      let active: string[] = JSON.parse(memberKey);
+      let end = start;
+      while (live && active.length && end > first) {
+        const from = shift(end, -14);
+        const page = await getDocs(range(from, end));
+        for (const d of page.docs) history[d.id] = d.data() as ResultDay;
+        active = active.filter((uid) => {
+          for (let day = from; day < end; day = shift(day)) {
+            const d = history[uid + "_" + day];
+            if (
+              !d?.rest &&
+              (!d?.committedAt || !d.totalCount || d.doneCount !== d.totalCount)
+            )
+              return false;
+          }
+          return true;
+        });
+        end = from;
+      }
+      older = history;
+      publish();
+    }
+    previous().catch(() => {
+      if (live) error(true);
+    });
     const b = onSnapshot(
       query(
         collection(pair, "tasks"),
@@ -184,10 +226,11 @@ function WeekData({
       () => error(true),
     );
     return () => {
+      live = false;
       a();
       b();
     };
-  }, [start, pairId]);
+  }, [start, pairId, first, memberKey]);
   if (failed)
     return (
       <button onClick={() => location.reload()}>Retry weekly review</button>
@@ -388,7 +431,7 @@ export function DeleteAccount({
     if (removing.has(user.uid)) return;
     lock(true);
     const request = (async () => {
-      const res = await fetch("/api/account/delete", {
+      const res = await apiFetch("/api/account/delete", {
         method: "POST",
         headers: { Authorization: "Bearer " + (await user.getIdToken()) },
       });

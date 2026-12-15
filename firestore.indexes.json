@@ -33,5 +33,13 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "proofImages", "fieldPath": "photo", "indexes": [] },
+    { "collectionGroup": "tasks", "fieldPath": "proofPhoto", "indexes": [] },
+    {
+      "collectionGroup": "taskTitles",
+      "fieldPath": "proofPhoto",
+      "indexes": []
+    }
+  ]
 }

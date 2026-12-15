@@ -43,7 +43,7 @@ service cloud.firestore {
       let task = get(/databases/$(database)/documents/pairs/$(pairId)/tasks/$(taskId)).data;
       return member(pairId,task.ownerId) && task.ownerId != request.auth.uid;
     }
-    allow get: if active(pairId);
+    allow read: if active(pairId);
     allow create, update: if partnerTask()
       && request.resource.data.keys().hasOnly(['senderUid','taskId','kind','updatedAt'])
       && request.resource.data.senderUid == request.auth.uid

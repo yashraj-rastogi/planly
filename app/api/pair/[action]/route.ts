@@ -1,3 +1,4 @@
+import {guard} from "../../../../lib/guard";
 import { randomInt } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { firebaseAdmin } from "../../../../lib/firebase-admin";
@@ -32,6 +33,7 @@ export async function POST(
     if (user.firebase.sign_in_provider !== "google.com")
       fail(403, "Use Google to sign in.");
     const { uid } = user;
+    const blocked=await guard(req,db,uid,["join","create","rotate"].includes(action)?"pair":"write");if(blocked)return blocked;
     const body = await req.text();
     const data = body
       ? await Promise.resolve()

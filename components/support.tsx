@@ -222,26 +222,21 @@ export function Nudges({
 }
 const presets = ["Keep going", "Well done", "You've got this", "Almost there"];
 export function Reaction({
+  kind,
+  failed,
   pairId,
   taskId,
   editable = false,
 }: {
   pairId: string;
   taskId: string;
+  kind: string;
+  failed: boolean;
   editable?: boolean;
 }) {
-  const [kind, set] = useState("");
   const [busy, lock] = useState(false);
   const [error, say] = useState("");
-  useEffect(
-    () =>
-      onSnapshot(
-        record(pairId, "reactions", taskId),
-        (s) => set(s.get("kind") ?? ""),
-        () => say("Could not load reactions."),
-      ),
-    [pairId, taskId],
-  );
+  if (failed) return <p>Could not load reactions.</p>;
   async function react(next: string) {
     const uid = firebaseClient().auth.currentUser?.uid;
     if (!uid || busy) return;

@@ -1,6 +1,6 @@
 # planlyyy
 
-A daily study planner for two friends. Phase 5 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
+A daily study planner for two friends. Features include Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
 
 ## Local preview
 
@@ -16,7 +16,7 @@ For local integration run `npm run emulators` in another terminal. Copy .env.exa
 
 For real integration use the Firebase web app values and matching Admin service account in .env.local only. Keep credentials out of chat and Git. Escaped newlines in the private key are supported. Check authorized domains in Firebase Authentication. Rules here do not change your cloud database. Review the target project before deploying rules since they currently permit only own-profile and current-pair reads.
 
-Hosting is deferred. See ROADMAP.md for the roadmap.
+For Vercel and Firebase rollout, follow [RELEASE.md](RELEASE.md) before merging. See ROADMAP.md for the roadmap.
 
 ## Live verification when credentials are available
 
@@ -54,5 +54,5 @@ The emulator suite covers concurrent updates, private snapshots and repeated rol
 
 - In Week, check Monday through Sunday for each person. A 1/1 day and a 1/3 day should show 2/4 (50%). Extras are separate. Today is provisional. Future dates and days before pairing are excluded. The first rest day each week pauses a streak. Another resets it.
 - Open an incomplete date, save a reflection and check that only the owner sees it. Change or clear the reflection from Today or Week. Select a partner date to inspect that day.
-- On a completed task, save an HTTPS proof link and a score. Hide the title. In the other profile, verify that the score remains but the link disappears. Change default title visibility in Settings and add a new task.
+- On a completed task, save a proof photo and a score. Hide the title. In the other profile, verify that the score remains but the photo disappears. Change default title visibility in Settings and add a new task.
 - Use only disposable test accounts to check deletion. Confirm that the other person returns to Pair with their own records intact. The server removes the caller’s private data, active and archived task history, then their Firebase Auth account. If a cleanup request is interrupted, sign back in to retry. The emulator suite seeds a pending deletion to exercise recovery.

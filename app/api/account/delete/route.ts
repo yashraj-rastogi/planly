@@ -1,3 +1,5 @@
+import { erasePhotos } from "../../../../lib/proofs";
+import { guard } from "../../../../lib/guard";
 import { FieldValue, type Query } from "firebase-admin/firestore";
 import { firebaseAdmin } from "../../../../lib/firebase-admin";
 
@@ -14,6 +16,8 @@ export async function POST(request: Request) {
     if (!identity) return unauthorized();
     const uid = identity.uid,
       me = db.collection("users").doc(uid);
+    const blocked = await guard(request, db, uid, "delete");
+    if (blocked) return blocked;
     const job = db.collection("deletions").doc(uid);
     // Atomically revoke access and index this pair before deleting records.
     await db.runTransaction(async (tx) => {
@@ -51,6 +55,7 @@ export async function POST(request: Request) {
         await batch.commit();
       }
     }
+    await erasePhotos(db, uid);
     await purge(db.collection("invites").where("createdBy", "==", uid));
     const archived = await db
       .collection("closedPairs")

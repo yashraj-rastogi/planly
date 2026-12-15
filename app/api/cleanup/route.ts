@@ -1,0 +1,23 @@
+import { firebaseAdmin } from "../../../lib/firebase-admin";
+import { purge } from "../../../lib/proofs";
+export const dynamic = "force-dynamic";
+export async function GET(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== "Bearer " + secret)
+    return new Response(null, { status: 401 });
+  const { db } = firebaseAdmin();
+  const photos = await purge(
+    db,
+    db.collection("proofImages").where("expires", "<=", Date.now()),
+    10,
+  );
+  const counters = await purge(
+    db,
+    db.collection("rateLimits").where("expiresAt", "<=", new Date()),
+    10,
+  );
+  return Response.json(
+    { photos, counters },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

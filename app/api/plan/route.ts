@@ -1,4 +1,6 @@
-import { pruneOldProofPhotos, sweep } from "../../../lib/sweep";
+import { guard } from "../../../lib/guard";
+import { upload } from "../../../lib/proofs";
+import { sweep } from "../../../lib/sweep";
 import { createHash } from "node:crypto";
 import { FieldValue, type DocumentData } from "firebase-admin/firestore";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
@@ -66,6 +68,13 @@ export async function POST(req: Request) {
       taskId,
       routineId,
     } = data;
+    const blocked = await guard(
+      req,
+      db,
+      uid,
+      action === "proof" ? "photo" : "write",
+    );
+    if (blocked) return blocked;
     const pair = db.collection("pairs").doc(pairId),
       me = db.collection("users").doc(uid);
     const tasks = pair.collection("tasks"),
@@ -289,22 +298,30 @@ export async function POST(req: Request) {
               score > 100000)
           )
             fail(400, "Score must be between 0 and 100000.");
-          if (proofPhoto !== null) {
-            if (
-              typeof proofPhoto !== "string" ||
+          const keep = proofPhoto === "keep";
+          if (
+            !keep &&
+            proofPhoto !== null &&
+            (typeof proofPhoto !== "string" ||
               proofPhoto.length > MAX_PROOF_DATA_URL_LENGTH ||
-              !proofPhotoPattern.test(proofPhoto)
-            )
-              fail(400, "Upload a valid compressed image under 250 KB.");
-          }
+              !proofPhotoPattern.test(proofPhoto))
+          )
+            fail(400, "Choose a compressed photo under 250 KB.");
+          const proof = keep
+            ? ((await tx.get(titles.doc(taskId))).get("proof") ?? null)
+            : proofPhoto === null
+              ? null
+              : upload(db, tx, uid, proofPhoto);
           tx.update(titles.doc(taskId), {
-            proofPhoto,
+            proof,
+            proofPhoto: null,
             proofUrl: FieldValue.delete(),
           });
           tx.update(ref, {
             score,
-            proofPhoto: task.titleVisible ? proofPhoto : null,
+            proofPhoto: null,
             proofUrl: FieldValue.delete(),
+            proof: task.titleVisible ? proof : null,
             updatedAt: now,
             revision: revision + 1,
           });
@@ -314,9 +331,8 @@ export async function POST(req: Request) {
           save(taskId, data, task.routineId, true);
           if (task.status === "done")
             tx.update(ref, {
-              proofPhoto: data.titleVisible
-                ? (secret.get("proofPhoto") ?? null)
-                : null,
+              proofPhoto: null,
+              proof: data.titleVisible ? (secret.get("proof") ?? null) : null,
               proofUrl: null,
             });
         } else if (action === "tick") {
@@ -327,6 +343,7 @@ export async function POST(req: Request) {
           adjust(taskId, delta);
           if (!data.done)
             tx.update(titles.doc(taskId), {
+              proof: null,
               proofPhoto: null,
               proofUrl: FieldValue.delete(),
             });
@@ -334,6 +351,7 @@ export async function POST(req: Request) {
             status: data.done ? "done" : "planned",
             doneAt: data.done ? now : null,
             score: null,
+            proof: null,
             proofPhoto: null,
             proofUrl: null,
             updatedAt: now,
@@ -345,12 +363,14 @@ export async function POST(req: Request) {
             fail(409, "Only original goals can be replaced.", revision);
           if (task.status === "done") adjust(taskId, -1);
           tx.update(titles.doc(taskId), {
+            proof: null,
             proofPhoto: null,
             proofUrl: FieldValue.delete(),
           });
           tx.update(ref, {
             status: "dropped",
             score: null,
+            proof: null,
             proofPhoto: null,
             proofUrl: null,
             doneAt: null,
@@ -366,6 +386,7 @@ export async function POST(req: Request) {
             tx.update(ref, {
               status: "skipped",
               title: null,
+              proof: null,
               proofPhoto: null,
               proofUrl: null,
               updatedAt: now,
@@ -454,9 +475,6 @@ export async function POST(req: Request) {
       });
       return answer;
     });
-    if (action === "proof") {
-      await pruneOldProofPhotos(db, uid, pairId, date);
-    }
     return Response.json(result);
   } catch (e) {
     if (e instanceof Problem)
