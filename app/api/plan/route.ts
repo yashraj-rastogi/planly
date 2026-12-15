@@ -69,7 +69,15 @@ export async function POST(req: Request) {
       titles = pair.collection("taskTitles"),
       routines = me.collection("routines");
     const receipt = pair.collection("receipts").doc(uid + "_" + requestId),
-      digest = hash(JSON.stringify(data));
+      digest = hash(
+        JSON.stringify(
+          Object.fromEntries(
+            Object.keys(data)
+              .sort()
+              .map((key) => [key, data[key]]),
+          ),
+        ),
+      );
     const now = FieldValue.serverTimestamp();
     if (action === "sweep") {
       const member = await pair.get();
@@ -90,7 +98,11 @@ export async function POST(req: Request) {
       )
         fail(403, "This pair is no longer active.");
       if (prior.exists) {
-        if (prior.get("hash") !== digest) fail(409, "Request ID already used.");
+        if (
+          prior.get("hash") !== digest &&
+          prior.get("hash") !== hash(JSON.stringify(data))
+        )
+          fail(409, "Request ID already used.");
         return prior.get("result");
       }
       const today = localDay(profile.get("timezone"));
@@ -100,7 +112,7 @@ export async function POST(req: Request) {
       const current = (await tx.get(day)).data();
       const revision = current?.revision ?? 0;
       if (
-        (current?.rest && action !== "rest") ||
+        (current?.rest && action !== "rest" && action !== "drop") ||
         current?.finalized ||
         revision !== expectedRevision
       )
@@ -114,7 +126,9 @@ export async function POST(req: Request) {
       const committed = !!current?.committedAt;
       const originals: string[] = current?.originalIds ?? [];
       if (
-        ["tick", "rest", "commit", "replace"].includes(action) &&
+        ["tick", "rest", "commit", "replace", "pull", "drop"].includes(
+          action,
+        ) &&
         date !== today
       )
         fail(409, "Only today can be changed this way.", revision);
@@ -136,6 +150,7 @@ export async function POST(req: Request) {
         input: DocumentData,
         source: string | null,
         editing = false,
+        lineage: { sourceTaskId: string; backlogSince: string } | null = null,
       ) {
         const f = fields(input);
         const shared = {
@@ -156,6 +171,7 @@ export async function POST(req: Request) {
         else
           tx.create(tasks.doc(id), {
             ...shared,
+            ...lineage,
             status: "planned",
             doneAt: null,
             createdAt: now,
@@ -165,7 +181,47 @@ export async function POST(req: Request) {
         tx.set(titles.doc(id), { ownerId: uid, title: f.title, date });
         ids.push(id);
       }
-      if (action === "commit") {
+      if (action === "pull" || action === "drop") {
+        const source = data.sourceTaskId;
+        if (!valid(source)) fail(400, "Invalid source task.");
+        const entry = pair.collection("backlog").doc(source);
+        const row = (await tx.get(entry)).data();
+        if (!row || row.ownerId !== uid || row.sourceTaskId !== source)
+          fail(403, "Backlog item unavailable.");
+        if (row.state !== "open")
+          fail(409, "This item has already been handled.", revision);
+        if (action === "drop") {
+          tx.update(entry, { state: "dropped" });
+          const result = { revision, ids: [source] };
+          tx.create(receipt, {
+            hash: digest,
+            operation: action,
+            result,
+            createdAt: now,
+          });
+          return result;
+        }
+        const [original, secret] = await tx.getAll(
+          tasks.doc(source),
+          titles.doc(source),
+        );
+        if (
+          original.get("ownerId") !== uid ||
+          secret.get("ownerId") !== uid ||
+          original.get("status") !== "missed" ||
+          original.get("date") >= today
+        )
+          fail(409, "The source task is unavailable.", revision);
+        const next = tasks.doc();
+        save(
+          next.id,
+          { ...original.data(), title: secret.get("title") },
+          null,
+          false,
+          { sourceTaskId: source, backlogSince: row.backlogSince },
+        );
+        tx.update(entry, { state: "pulled", nextTaskId: next.id });
+      } else if (action === "commit") {
         const rows = await active();
         if (!rows.length) fail(409, "Add a task before committing.", revision);
         const privateDocs = await tx.getAll(

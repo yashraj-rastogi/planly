@@ -1,3 +1,4 @@
+import { serverTimestamp } from "firebase/firestore";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -267,21 +268,29 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     for (const [index, day] of past.entries()) {
-      await db
-        .doc(path + "/days/" + a.uid + "_" + day)
-        .set({
-          ownerId: a.uid,
-          date: day,
-          finalized: false,
-          revision: 1,
-          rest: index === 1,
-          committedAt: index === 0 ? new Date() : null,
-          totalCount: 1,
-          doneCount: 0,
-        });
+      await db.doc(path + "/days/" + a.uid + "_" + day).set({
+        ownerId: a.uid,
+        date: day,
+        finalized: false,
+        revision: 1,
+        rest: index === 1,
+        committedAt: index === 0 ? new Date() : null,
+        totalCount: 1,
+        doneCount: 0,
+      });
       await db
         .doc(path + "/tasks/old" + index)
-        .set({ ownerId: a.uid, date: day, status: "planned", revision: 1 });
+        .set({
+          ...task,
+          title: null,
+          ownerId: a.uid,
+          date: day,
+          status: "planned",
+          revision: 1,
+        });
+      await db
+        .doc(path + "/taskTitles/old" + index)
+        .set({ ownerId: a.uid, title: task.title, date: day });
     }
   });
   await Promise.all([plan("sweep", 0), plan("sweep", 0)]);
@@ -303,6 +312,105 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
       1,
     );
   });
+  const pullBody = { sourceTaskId: "old0" };
+  await plan("pull", 0, pullBody, 403, winner.token);
+  const oldDay = path + "/days/" + a.uid + "_" + past[0];
+  const before = (await a.db.doc(oldDay).get()).data();
+  const pulls = await Promise.all(
+    ["device1", "device2"].map(async (requestId) => {
+      const response = await fetch(url + "/api/plan", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + a.token },
+        body: JSON.stringify({
+          action: "pull",
+          ...pullBody,
+          pairId,
+          date,
+          requestId,
+          expectedRevision: rev,
+        }),
+      });
+      return { status: response.status, requestId };
+    }),
+  );
+  assert.deepEqual(pulls.map((x) => x.status).sort(), [200, 409]);
+  const replay = await plan("pull", rev++, {
+    ...pullBody,
+    requestId: pulls.find((x) => x.status === 200)!.requestId,
+  });
+  const pulled = replay.ids[0];
+  assert.notEqual(pulled, "old0");
+  assert.equal((await a.db.doc(backlog).get()).get("nextTaskId"), pulled);
+  const retry = (await winner.db.doc(path + "/tasks/" + pulled).get()).data()!;
+  assert.equal(retry.title, null);
+  assert.equal(retry.addedAfterCommit, true);
+  assert.equal(retry.backlogSince, past[0]);
+  assert.equal(retry.date, date);
+  assert.deepEqual((await a.db.doc(oldDay).get()).data(), before);
+  assert.equal(
+    (await a.db.doc(path + "/taskTitles/" + pulled).get()).get("title"),
+    task.title,
+  );
+  await plan("drop", rev, pullBody, 409);
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx
+      .firestore()
+      .doc(path + "/backlog/dropme")
+      .set({ ownerId: a.uid, sourceTaskId: "dropme", state: "open" });
+  });
+  await plan("drop", rev, { sourceTaskId: "dropme" });
+  assert.equal(
+    (await a.db.doc(path + "/backlog/dropme").get()).get("state"),
+    "dropped",
+  );
+  const numberPath = path + "/contactProfiles/" + a.uid;
+  const phone = { whatsappNumber: "919876543210" };
+  await assertFails(a.db.doc(numberPath).set({ whatsappNumber: "012345678" }));
+  await assertFails(winner.db.doc(numberPath).set(phone));
+  await assertSucceeds(a.db.doc(numberPath).set(phone));
+  await assertSucceeds(winner.db.doc(numberPath).get());
+  await assertFails(other.db.doc(numberPath).get());
+  await assertFails(winner.db.doc(numberPath).delete());
+  await assertSucceeds(a.db.doc(numberPath).delete());
+  await a.db.doc(numberPath).set(phone);
+  const note = path + "/nudges/" + a.uid;
+  const msg = {
+    recipientId: winner.uid,
+    text: "Keep going!\n📚",
+    sentAt: serverTimestamp(),
+  };
+  await assertFails(a.db.doc(note).set({ ...msg, recipientId: a.uid }));
+  await assertFails(a.db.doc(note).set({ ...msg, text: "   " }));
+  await assertFails(a.db.doc(note).set({ ...msg, text: "a".repeat(281) }));
+  await assertFails(a.db.doc(note).set({ ...msg, extra: true }));
+  await assertFails(winner.db.doc(note).set(msg));
+  await assertSucceeds(a.db.doc(note).set(msg));
+  await assertSucceeds(a.db.doc(note).set({ ...msg, text: "One more?" }));
+  assert.equal((await winner.db.doc(note).get()).get("text"), "One more?");
+  await assertFails(other.db.doc(note).get());
+  const reactionPath = path + "/reactions/" + pulled;
+  const reaction = {
+    taskId: pulled,
+    senderUid: winner.uid,
+    kind: "Keep going",
+    updatedAt: serverTimestamp(),
+  };
+  await assertFails(
+    other.db.doc(reactionPath).set({ ...reaction, senderUid: other.uid }),
+  );
+  await assertFails(
+    a.db.doc(reactionPath).set({ ...reaction, senderUid: a.uid }),
+  );
+  await assertFails(
+    winner.db.doc(reactionPath).set({ ...reaction, kind: "bad" }),
+  );
+  await assertSucceeds(winner.db.doc(reactionPath).set(reaction));
+  await assertSucceeds(
+    winner.db.doc(reactionPath).set({ ...reaction, kind: "You've got this" }),
+  );
+  await assertFails(a.db.doc(reactionPath).delete());
+  await assertSucceeds(winner.db.doc(reactionPath).delete());
+  await winner.db.doc(reactionPath).set(reaction);
   const draft = (await plan("add", 0, task, 200, winner.token)).ids[0];
   const concurrent = await Promise.all(
     ["commit", "edit"].map(async (action) => {
@@ -353,6 +461,8 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   for (const u of [a, winner]) await assertFails(u.db.doc(path).get());
   await assertFails(winner.db.doc(path + "/tasks/" + generated.ids[0]).get());
   await plan("add", 0, add, 403);
+  for (const ref of [numberPath, note, reactionPath])
+    await assertFails(winner.db.doc(ref).get());
   const fresh = await api(a.token, "create", {}, 200);
   assert.notEqual(fresh.pairId, pairId);
   const race = await Promise.all([

@@ -1,6 +1,44 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  function member(id, uid) {
+    let ids = get(/databases/$(database)/documents/pairs/$(id)).data.memberIds;
+    return active(id) && ids.size() == 2 && uid in ids;
+  }
+  match /pairs/{pairId}/contactProfiles/{uid} {
+    allow get: if member(pairId,uid);
+    allow create, update: if member(pairId,uid) && request.auth.uid == uid
+      && request.resource.data.keys().hasOnly(['whatsappNumber'])
+      && request.resource.data.whatsappNumber is string
+      && request.resource.data.whatsappNumber.matches('^[1-9][0-9]{7,14}$');
+    allow delete: if member(pairId,uid) && request.auth.uid == uid;
+  }
+  match /pairs/{pairId}/nudges/{sender} {
+    allow get: if member(pairId,sender) && (resource == null || request.auth.uid == sender
+      || resource.data.recipientId == request.auth.uid);
+    allow create, update: if member(pairId,sender) && sender == request.auth.uid
+      && request.resource.data.keys().hasOnly(['recipientId','text','sentAt'])
+      && request.resource.data.recipientId != sender
+      && member(pairId,request.resource.data.recipientId)
+      && request.resource.data.sentAt == request.time
+      && request.resource.data.text is string
+      && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 280
+      && request.resource.data.text == request.resource.data.text.trim();
+  }
+  match /pairs/{pairId}/reactions/{taskId} {
+    function partnerTask() {
+      let task = get(/databases/$(database)/documents/pairs/$(pairId)/tasks/$(taskId)).data;
+      return member(pairId,task.ownerId) && task.ownerId != request.auth.uid;
+    }
+    allow get: if active(pairId);
+    allow create, update: if partnerTask()
+      && request.resource.data.keys().hasOnly(['senderUid','taskId','kind','updatedAt'])
+      && request.resource.data.senderUid == request.auth.uid
+      && request.resource.data.taskId == taskId
+      && request.resource.data.updatedAt == request.time
+      && request.resource.data.kind in ['Keep going','Well done',"You've got this",'Almost there'];
+    allow delete: if partnerTask() && resource.data.senderUid == request.auth.uid;
+  }
   function active(id) {
     let p = get(/databases/$(database)/documents/pairs/$(id)).data;
     return request.auth != null && p.state == "active" && request.auth.uid in p.memberIds

@@ -19,3 +19,22 @@ test("calendar rollover respects DST, different partners and sleeping tabs", (t)
   assert.equal(localDay(zone), "2027-01-03");
   assert.equal(shift("2028-02-28"), "2028-02-29");
 });
+
+import { draftUrl } from "./lib/whatsapp.ts";
+test("WhatsApp draft preserves line breaks and uses only validated numbers", () => {
+  const text = "How’s it going? 📚\nA & B + C #1";
+  for (const [number, path] of [
+    ["919876543210", "/919876543210"],
+    ["", "/"],
+    ["123?other", "/"],
+    ["0", "/"],
+  ]) {
+    const link = new URL(draftUrl(number, text, "https://example.org"));
+    assert.equal(link.origin, "https://wa.me");
+    assert.equal(link.pathname, path);
+    assert.equal(
+      link.searchParams.get("text"),
+      text + "\n\nhttps://example.org/partner",
+    );
+  }
+});

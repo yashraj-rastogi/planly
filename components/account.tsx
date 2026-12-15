@@ -1,5 +1,6 @@
 "use client";
-import Planner, { PartnerDrafts } from "./planner";
+import { Contact, Nudges } from "./support";
+import Planner, { Backlog, PartnerDrafts } from "./planner";
 import { useState, useEffect } from "react";
 import {
   onAuthStateChanged,
@@ -129,7 +130,7 @@ export default function Account() {
                       ? path === "/partner"
                         ? path
                         : "/pair"
-                      : ["/partner", "/settings"].includes(path)
+                      : ["/partner", "/settings", "/backlog"].includes(path)
                         ? path
                         : "/today";
                   if (path !== target) router.replace(target);
@@ -218,19 +219,61 @@ export default function Account() {
       </section>
     );
   const partnerId = pair?.memberIds.find((id) => id !== user.uid);
-  return pair?.state === "active" && partnerId && path === "/today" ? (
-    <Planner
-      partner={{
-        uid: partnerId,
-        zone: pair.members[partnerId].timezone,
-        name: pair.members[partnerId].displayName,
-      }}
-      key={pair.id + user.uid}
-      user={user}
-      pairId={pair.id}
-      zone={pair.members[user.uid].timezone || "Asia/Kolkata"}
-    />
-  ) : (
+  if (pair?.state === "active" && partnerId)
+    return (
+      <>
+        <nav className="appnav" aria-label="Planly">
+          {["Today", "Partner", "Backlog", "Settings"].map((name) => {
+            const href = "/" + name.toLowerCase();
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={path === href ? "page" : undefined}
+              >
+                {name}
+              </Link>
+            );
+          })}
+        </nav>
+        {path === "/backlog" ? (
+          <Backlog
+            user={user}
+            pairId={pair.id}
+            zone={pair.members[user.uid].timezone}
+          />
+        ) : path === "/settings" ? (
+          <section className="account">
+            <h1>Settings</h1>
+            <Contact uid={user.uid} pairId={pair.id} />
+            <Pairing pair={pair} user={user} settings />
+          </section>
+        ) : path === "/partner" ? (
+          <section className="account">
+            <h1>{pair.members[partnerId].displayName}</h1>
+            <Nudges pairId={pair.id} uid={user.uid} partner={partnerId} />
+            <PartnerDrafts
+              uid={partnerId}
+              zone={pair.members[partnerId].timezone}
+              pairId={pair.id}
+            />
+          </section>
+        ) : (
+          <Planner
+            partner={{
+              uid: partnerId,
+              zone: pair.members[partnerId].timezone,
+              name: pair.members[partnerId].displayName,
+            }}
+            key={pair.id + user.uid}
+            user={user}
+            pairId={pair.id}
+            zone={pair.members[user.uid].timezone || "Asia/Kolkata"}
+          />
+        )}
+      </>
+    );
+  return (
     <Pairing
       key={pair ? pair.id + pair.inviteCode + pair.state : "new"}
       user={user}
@@ -239,7 +282,15 @@ export default function Account() {
   );
 }
 
-function Pairing({ user, pair }: { user: User; pair: Pair | null }) {
+function Pairing({
+  user,
+  pair,
+  settings = false,
+}: {
+  user: User;
+  pair: Pair | null;
+  settings?: boolean;
+}) {
   const [code, edit] = useState(query);
   const [message, say] = useState("");
   const [busy, lock] = useState(false);
@@ -281,13 +332,15 @@ function Pairing({ user, pair }: { user: User; pair: Pair | null }) {
   return (
     <section className="account">
       <div className="eyebrow">{user.displayName || user.email}</div>
-      <h1>
-        {!pair
-          ? "Pair up."
-          : waiting
-            ? "Waiting for your partner."
-            : "You’re paired."}
-      </h1>
+      {!settings && (
+        <h1>
+          {!pair
+            ? "Pair up."
+            : waiting
+              ? "Waiting for your partner."
+              : "You’re paired."}
+        </h1>
+      )}
       {!pair ? (
         <div className="grid md:grid-cols-2 gap-6">
           <div className="panel">
@@ -372,14 +425,6 @@ function Pairing({ user, pair }: { user: User; pair: Pair | null }) {
           ) : (
             <>
               <h2>{partner && pair.members[partner].displayName}</h2>
-              {partner && (
-                <PartnerDrafts
-                  key={pair.id}
-                  uid={partner}
-                  zone={pair.members[partner].timezone}
-                  pairId={pair.id}
-                />
-              )}
             </>
           )}
           {confirming ? (

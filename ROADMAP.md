@@ -22,12 +22,13 @@ Build in order. Check off work only after verification. Each phase includes manu
 
 ## Phase 3 — Commitment and live progress
 - [x] F4–F6, F9, F20, F21, F25, F29. Implement snapshots, counters, statuses, rest, live S3 and S6, date reconciliation and backlog creation.
-- [ ] Verify with live accounts after deploying updated rules. Nudge controls follow with Phase 4.
+- [ ] Verify with live accounts after deploying updated rules.
 - **Manual** — Run UF9 with both accounts. Simulate midnight, a sleeping tab and different timezones using test clocks.
 - **Pass** — Both screens show 3/5 plus one extra. Concurrent commit and edit respect revisions. Rest suppresses missed work. Rollover works even when the owner is absent.
 
 ## Phase 4 — Recovery and partner actions
-- [ ] F8, F16, F18 and remaining F19. Complete S4, contact settings, latest nudge, reactions and WhatsApp actions.
+- [x] F8, F16, F18 and remaining F19. Complete S4, contact settings, latest nudge, reactions and WhatsApp actions.
+- [ ] Verify updated rules with live accounts and check draft handoff on a WhatsApp device.
 - **Manual** — Pull the same item on two devices. Try direct chat and contact picker, including emoji and line breaks. Check the draft before tapping Send.
 - **Pass** — One pull succeeds, past totals persist, stale items are labelled, and only the paired partner can react or read shared contact data.
 

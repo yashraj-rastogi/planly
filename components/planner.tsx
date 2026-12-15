@@ -1,4 +1,5 @@
 "use client";
+import { Nudges, Reaction } from "./support";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
@@ -323,6 +324,7 @@ function Daily({
             <Score name="You" day={day} items={tasks} date={date} zone={zone} />
             <PartnerDrafts compact pairId={pairId} {...partner} />
           </div>
+          <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />
           <BacklogCount uid={uid} pairId={pairId} />
           {!committed && day && tasks && (
             <div className="actions">
@@ -401,6 +403,7 @@ function Daily({
                     </div>
                     <h3>{title || "Loading title…"}</h3>
                     <Flags task={t} />
+                    <Reaction pairId={pairId} taskId={t.id} />
                     {today && t.status !== "dropped" && (
                       <button
                         className="tick"
@@ -917,6 +920,7 @@ function SharedDay({
             {t.category}
             <h3>{t.titleVisible ? t.title : "Private task"}</h3>
             <Flags task={t} closed={closed} />
+            <Reaction editable pairId={pairId} taskId={t.id} />
           </article>
         ))}
     </>
@@ -978,7 +982,187 @@ function BacklogCount({ uid, pairId }: { uid: string; pairId: string }) {
       ),
     [uid, pairId],
   );
-  return count ? (
-    <p className="mb-4">Backlog · {count} unfinished from earlier days</p>
-  ) : null;
+  return count ? <Link href="/backlog">Backlog ({count}) ↗</Link> : null;
+}
+type Entry = {
+  sourceTaskId: string;
+  originalDate: string;
+  backlogSince: string;
+};
+export function Backlog({ user, pairId, zone }: Omit<Props, "partner">) {
+  const today = useCalendar(zone);
+  return <Recovery key={today + pairId} {...{ user, pairId, today }} />;
+}
+function Recovery({
+  user,
+  pairId,
+  today,
+}: {
+  user: User;
+  pairId: string;
+  today: string;
+}) {
+  const [items, list] = useState<Entry[]>();
+  const [day, update] = useState<Day>();
+  const [message, say] = useState("");
+  const [busy, lock] = useState(false);
+  const [failed, error] = useState(false);
+  const uid = user.uid;
+  useEffect(() => {
+    const pair = doc(firebaseClient().db, "pairs", pairId);
+    const stop = onSnapshot(
+      query(
+        collection(pair, "backlog"),
+        where("ownerId", "==", uid),
+        where("state", "==", "open"),
+      ),
+      (s) =>
+        list(
+          s.docs
+            .map((d) => d.data() as Entry)
+            .sort((a, b) => a.backlogSince.localeCompare(b.backlogSince)),
+        ),
+      () => error(true),
+    );
+    const off = onSnapshot(
+      doc(pair, "days", uid + "_" + today),
+      (s) => update((s.data() ?? { revision: 0 }) as Day),
+      () => error(true),
+    );
+    send(user, {
+      action: "sweep",
+      date: today,
+      pairId,
+      expectedRevision: 0,
+      requestId: crypto.randomUUID(),
+    }).catch(() => error(true));
+    return () => {
+      stop();
+      off();
+    };
+  }, [uid, user, pairId, today]);
+  async function handle(action: string, sourceTaskId: string) {
+    if (busy || !day) return;
+    if (!navigator.onLine) {
+      say("Reconnect to update your backlog.");
+      return;
+    }
+    lock(true);
+    say("");
+    try {
+      await send(user, {
+        action,
+        sourceTaskId,
+        date: today,
+        pairId,
+        expectedRevision: day.revision,
+        requestId: crypto.randomUUID(),
+      });
+      say(action === "pull" ? "Added to Today." : "Dropped from backlog.");
+    } catch (e) {
+      say(e instanceof Error ? e.message : "Please retry.");
+    } finally {
+      lock(false);
+    }
+  }
+  return (
+    <section className="account">
+      <div className="eyebrow">Only you</div>
+      <h1>Backlog</h1>
+      <p>Pull a task into today or drop it. Past scores stay the same.</p>
+      {day?.rest ? (
+        <p>Undo rest in Today to pull a task.</p>
+      ) : day?.committedAt ? (
+        <p>New tasks count as extras today.</p>
+      ) : null}
+      <p role="status">{message}</p>
+      {failed ? (
+        <button onClick={() => location.reload()}>Could not sync. Retry</button>
+      ) : !items ? (
+        "Loading…"
+      ) : !items.length ? (
+        <div className="empty">Backlog is clear</div>
+      ) : (
+        items.map((item) => (
+          <BacklogRow
+            key={item.sourceTaskId}
+            {...{ item, pairId, today, handle }}
+            disabled={busy || !day}
+            rest={!!day?.rest}
+          />
+        ))
+      )}
+    </section>
+  );
+}
+function BacklogRow({
+  pairId,
+  today,
+  item,
+  disabled,
+  rest,
+  handle,
+}: {
+  pairId: string;
+  today: string;
+  item: Entry;
+  disabled: boolean;
+  rest: boolean;
+  handle: (action: string, id: string) => void;
+}) {
+  const [title, set] = useState("");
+  const [category, label] = useState("");
+  const [confirm, ask] = useState(false);
+  const [failed, error] = useState(false);
+  const id = item.sourceTaskId;
+  useEffect(() => {
+    const pair = doc(firebaseClient().db, "pairs", pairId);
+    const off = onSnapshot(
+      doc(pair, "taskTitles", id),
+      (s) => set(s.get("title")),
+      () => error(true),
+    );
+    const stop = onSnapshot(
+      doc(pair, "tasks", id),
+      (s) => label(s.get("category")),
+      () => error(true),
+    );
+    return () => {
+      off();
+      stop();
+    };
+  }, [id, pairId]);
+  const age = Math.floor(
+    (Date.parse(today) - Date.parse(item.backlogSince)) / 86400000,
+  );
+  return (
+    <article className="draft">
+      <span className="rank">{category}</span> {item.originalDate} · {age}{" "}
+      {age === 1 ? "day" : "days"} in backlog
+      {age > 7 && <strong className="block">Still relevant?</strong>}
+      <h3>{failed ? "Could not load this task" : title || "Loading…"}</h3>
+      {confirm ? (
+        <>
+          <p>Drop this item permanently from the backlog?</p>
+          <button disabled={disabled} onClick={() => handle("drop", id)}>
+            Confirm drop
+          </button>
+          <button onClick={() => ask(false)}>Cancel</button>
+        </>
+      ) : (
+        <>
+          <button
+            className="button"
+            disabled={disabled || rest || !title}
+            onClick={() => handle("pull", id)}
+          >
+            Pull into today
+          </button>
+          <button disabled={disabled} onClick={() => ask(true)}>
+            Drop
+          </button>
+        </>
+      )}
+    </article>
+  );
 }
