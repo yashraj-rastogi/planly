@@ -2,7 +2,7 @@
 import { Reflection } from "./review";
 import { Nudges, Reaction } from "./support";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   collection,
@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { firebaseClient } from "../lib/firebase-client";
 import { localDay, toMidnight, shift, weekday, readable } from "../lib/dates";
+import { compressProofPhoto } from "../lib/image";
 import {
   copyableDraft,
   enqueueMutation,
@@ -41,7 +42,7 @@ type Task = Fields & {
   id: string;
   routineId: string | null;
   status: string;
-  proofUrl?: string;
+  proofPhoto?: string | null;
   score?: number;
   addedAfterCommit: boolean;
   changedAfterCommit: boolean;
@@ -362,7 +363,7 @@ function Daily({
         (s) => {
           links(
             Object.fromEntries(
-              s.docs.map((d) => [d.id, d.get("proofUrl") ?? ""]),
+              s.docs.map((d) => [d.id, d.get("proofPhoto") ?? ""]),
             ),
           );
           privateList(
@@ -415,7 +416,7 @@ function Daily({
     edit(undefined);
     setConfirm("");
   }
-  const queueable = new Set<string>(["add", "edit", "remove", "tick", "proof"]);
+  const queueable = new Set<string>(["add", "edit", "remove", "tick"]);
   function describeAction(
     action: string,
     data: Record<string, unknown>,
@@ -733,6 +734,7 @@ function Daily({
                     Commit today
                   </button>
                   <button
+                    className="button sky"
                     disabled={
                       busy || !online || tasks.some((t) => t.status === "done")
                     }
@@ -805,62 +807,23 @@ function Daily({
                     <h3>{title || "Loading title…"}</h3>
                     <Flags task={t} pending={pendingItem} />
                     {today && t.status === "done" && (
-                      <details className="reviewBox">
-                        <summary>
-                          Proof and score
-                          {t.score != null ? " · " + t.score : ""}
-                        </summary>
-                        <form
-                          key={JSON.stringify([proofs[t.id], t.score])}
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const data = new FormData(e.currentTarget);
-                            run("proof", {
-                              taskId: t.id,
-                              proofUrl:
-                                String(data.get("proofUrl")).trim() || null,
-                              score:
-                                data.get("score") === ""
-                                  ? null
-                                  : Number(data.get("score")),
-                            });
-                          }}
-                        >
-                          <label htmlFor={"proof-url-" + t.id}>
-                            Proof link
-                          </label>
-                          <input
-                            id={"proof-url-" + t.id}
-                            type="url"
-                            pattern="https://.+"
-                            placeholder="https://"
-                            name="proofUrl"
-                            defaultValue={proofs[t.id] ?? ""}
-                          />
-                          <label htmlFor={"proof-score-" + t.id}>Score</label>
-                          <input
-                            id={"proof-score-" + t.id}
-                            type="number"
-                            name="score"
-                            min="0"
-                            max="100000"
-                            step="any"
-                            defaultValue={t.score ?? ""}
-                          />
-                          <p>
-                            {t.titleVisible
-                              ? "Your partner can see both fields."
-                              : "Only the score is shared."}{" "}
-                            Clear a field and save to remove it.
-                          </p>
-                          <button
-                            className="button"
-                            disabled={busy || proofs[t.id] === undefined}
-                          >
-                            Save proof
-                          </button>
-                        </form>
-                      </details>
+                      <ProofEditor
+                        key={t.id}
+                        taskId={t.id}
+                        taskLabel={taskLabel}
+                        savedPhoto={proofs[t.id]}
+                        savedScore={t.score}
+                        titleVisible={t.titleVisible}
+                        busy={busy}
+                        online={online}
+                        onSave={(proofPhoto, score) =>
+                          run("proof", {
+                            taskId: t.id,
+                            proofPhoto,
+                            score,
+                          })
+                        }
+                      />
                     )}
                     <Reaction pairId={pairId} taskId={t.id} />
                     {today && t.status !== "dropped" && (
@@ -1423,17 +1386,13 @@ function SharedDay({
             <h3>{t.titleVisible ? t.title : "Private task"}</h3>
             <Flags task={t} closed={closed} />
             {t.status === "done" && (
-              <div>
+              <div className="proofPartner">
                 {t.score != null && <strong>Score · {t.score} </strong>}
-                {t.titleVisible && t.proofUrl?.startsWith("https://") && (
-                  <a
-                    className="underline"
-                    href={t.proofUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    View proof ↗
-                  </a>
+                {t.titleVisible && t.proofPhoto?.startsWith("data:image/") && (
+                  <ProofLightbox
+                    src={t.proofPhoto}
+                    alt={"Proof photo for " + (t.title || t.category)}
+                  />
                 )}
               </div>
             )}
@@ -1699,5 +1658,202 @@ function BacklogRow({
         </>
       )}
     </article>
+  );
+}
+
+function ProofLightbox({ src, alt }: { src: string; alt: string }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="proofThumbBtn"
+        onClick={() => dialogRef.current?.showModal()}
+      >
+        <img src={src} alt={alt} className="proofThumb" loading="lazy" />
+        <span>View proof photo</span>
+      </button>
+      <dialog
+        ref={dialogRef}
+        className="proofDialog"
+        aria-label={alt}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+      >
+        <div className="proofDialogBody">
+          <img src={src} alt={alt} className="proofFull" />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className="button dark"
+              onClick={() => dialogRef.current?.close()}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function ProofEditor({
+  taskId,
+  taskLabel,
+  savedPhoto,
+  savedScore,
+  titleVisible,
+  busy,
+  online,
+  onSave,
+}: {
+  taskId: string;
+  taskLabel: string;
+  savedPhoto?: string;
+  savedScore?: number;
+  titleVisible: boolean;
+  busy: boolean;
+  online: boolean;
+  onSave: (proofPhoto: string | null, score: number | null) => void;
+}) {
+  return (
+    <details className="reviewBox">
+      <summary>
+        Proof photo and score
+        {savedPhoto ? " · Photo" : ""}
+        {savedScore != null ? " · " + savedScore : ""}
+      </summary>
+      <ProofForm
+        key={JSON.stringify([savedPhoto, savedScore])}
+        {...{
+          taskId,
+          taskLabel,
+          savedPhoto,
+          savedScore,
+          titleVisible,
+          busy,
+          online,
+          onSave,
+        }}
+      />
+    </details>
+  );
+}
+
+function ProofForm({
+  taskId,
+  taskLabel,
+  savedPhoto,
+  savedScore,
+  titleVisible,
+  busy,
+  online,
+  onSave,
+}: {
+  taskId: string;
+  taskLabel: string;
+  savedPhoto?: string;
+  savedScore?: number;
+  titleVisible: boolean;
+  busy: boolean;
+  online: boolean;
+  onSave: (proofPhoto: string | null, score: number | null) => void;
+}) {
+  const [draftPhoto, setDraftPhoto] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [compressing, setCompressing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const activePhoto =
+    draftPhoto !== undefined ? draftPhoto : savedPhoto || null;
+
+  async function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.currentTarget.files?.[0];
+    if (!file) return;
+    setCompressing(true);
+    setPhotoError("");
+    try {
+      const compressed = await compressProofPhoto(file);
+      setDraftPhoto(compressed);
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : "Could not process that photo.",
+      );
+      if (fileRef.current) fileRef.current.value = "";
+    } finally {
+      setCompressing(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        onSave(
+          activePhoto,
+          data.get("score") === "" ? null : Number(data.get("score")),
+        );
+      }}
+    >
+      <label htmlFor={"proof-photo-" + taskId}>
+        Upload proof photo (screenshot or photo)
+      </label>
+      <input
+        ref={fileRef}
+        id={"proof-photo-" + taskId}
+        type="file"
+        accept="image/*"
+        disabled={busy || compressing}
+        onChange={pickFile}
+      />
+      {compressing && <p role="status">Compressing photo…</p>}
+      {photoError && <p role="alert">{photoError}</p>}
+      {activePhoto && (
+        <div className="proofPreview">
+          <ProofLightbox
+            src={activePhoto}
+            alt={"Proof photo for " + taskLabel}
+          />
+          <button
+            type="button"
+            disabled={busy || compressing}
+            onClick={() => {
+              setDraftPhoto(null);
+              setPhotoError("");
+              if (fileRef.current) fileRef.current.value = "";
+            }}
+          >
+            Remove photo
+          </button>
+        </div>
+      )}
+      <label htmlFor={"proof-score-" + taskId}>Score</label>
+      <input
+        id={"proof-score-" + taskId}
+        type="number"
+        name="score"
+        min="0"
+        max="100000"
+        step="any"
+        defaultValue={savedScore ?? ""}
+      />
+      <p>
+        {titleVisible
+          ? "Your partner can see both the photo and score."
+          : "Only the score is shared while the title is hidden."}{" "}
+        Photos are automatically removed after 2 days.
+      </p>
+      {!online && <p role="status">Reconnect to save a proof photo.</p>}
+      <button
+        className="button"
+        disabled={busy || compressing || !online || savedPhoto === undefined}
+      >
+        Save proof
+      </button>
+    </form>
   );
 }

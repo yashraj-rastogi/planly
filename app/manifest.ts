@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Planly",
-    short_name: "Planly",
+    name: "planlyyy",
+    short_name: "planlyyy",
     description:
       "Commit to a daily plan and let a friend see whether you kept it.",
     start_url: "/today",

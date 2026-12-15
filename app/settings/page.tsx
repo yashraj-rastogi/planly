@@ -1,5 +1,5 @@
 export { default } from "../../components/account";
 export const metadata = {
-  title: "Settings | Planly",
+  title: "Settings | planlyyy",
   description: "Manage your WhatsApp number and study partnership.",
 };

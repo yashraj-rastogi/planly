@@ -1,9 +1,9 @@
-# Planly — 14-Day Pilot Log (Phase 7)
+# planlyyy — 14-Day Pilot Log (Phase 7)
 
 Record usage across two weeks by both paired study partners, then review together before prioritizing fixes or expanding scope ([idea.md](../references/idea.md), [task_plan.md](../references/task_plan.md)).
 
 ## Pre-pilot checklist
-- [ ] Deployed `firestore.rules` and `firestore.indexes.json` (`npx firebase deploy --only firestore:rules,firestore:indexes --project planly-b6211`)
+- [ ] Deployed `firestore.rules` and `firestore.indexes.json` (`npx firebase deploy --only firestore:rules,firestore:indexes --project planlyyy-b6211`)
 - [ ] Deployed to Vercel with all 7 environment variables and added the deployed domain to Firebase Authentication → Authorized domains
 - [ ] Both partners signed in with Google, paired (`S2`), and installed the PWA (`S7`)
 

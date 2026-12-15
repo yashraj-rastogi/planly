@@ -204,7 +204,7 @@ export function Nudges({
           )}
           {sent && (
             <div role="status">
-              Saved in Planly. {link(sent, "Open nudge in WhatsApp")}
+              Saved in planlyyy. {link(sent, "Open nudge in WhatsApp")}
             </div>
           )}
         </form>

@@ -1,4 +1,4 @@
-# Planly
+# planlyyy
 
 A daily study planner for two friends. Phase 5 includes Google sign-in, invite links, pairing and unpairing. The landing checklist is a temporary sample. Today and Tomorrow support live drafts, private titles, priority ordering and weekday routines. Today supports one commitment, live completion tracking, rest days and automatic backlog creation.
 
@@ -12,7 +12,7 @@ Run `npm run lint`, `npm run typecheck`, `npm run build` then `npm test`. Run `n
 
 ## Firebase
 
-For local integration run `npm run emulators` in another terminal. Copy .env.example to .env.local. Set both project IDs to demo-planly, use localhost as the auth domain and dummy strings for the web API key and app ID. Leave admin email and key blank. Restart Next after changes.
+For local integration run `npm run emulators` in another terminal. Copy .env.example to .env.local. Set both project IDs to demo-planlyyy, use localhost as the auth domain and dummy strings for the web API key and app ID. Leave admin email and key blank. Restart Next after changes.
 
 For real integration use the Firebase web app values and matching Admin service account in .env.local only. Keep credentials out of chat and Git. Escaped newlines in the private key are supported. Check authorized domains in Firebase Authentication. Rules here do not change your cloud database. Review the target project before deploying rules since they currently permit only own-profile and current-pair reads.
 
@@ -47,7 +47,7 @@ The emulator suite covers concurrent updates, private snapshots and repeated rol
 - In Backlog, open the same missed task on two devices. Pull it into Today from each device. Only one new occurrence should appear. Check that yesterday’s score and private title are unchanged. Items over seven days old show “Still relevant?”. Drop closes just the backlog entry.
 - In Partner, select a reaction, choose a different one, then tap it again to remove it. The owner sees updates without refreshing.
 - In Settings, save a test WhatsApp number with the country code and digits only. The current partner can read it. Clear the number to return to the contact picker.
-- Send a Planly nudge containing emoji and a line break. Verify the latest message in Today and Partner. Open the WhatsApp draft and inspect the text and destination without sending. WhatsApp sends only after you choose Send there.
+- Send a planlyyy nudge containing emoji and a line break. Verify the latest message in Today and Partner. Open the WhatsApp draft and inspect the text and destination without sending. WhatsApp sends only after you choose Send there.
 - Unpair in Settings. The prior contact, reactions and nudge must become inaccessible. Deploy the updated Firestore rules before testing with real accounts.
 
 ## Verify Week and account settings

@@ -1,5 +1,5 @@
 {
-  "name": "planly",
+  "name": "planlyyy",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -7,8 +7,8 @@
     "start": "next start",
     "lint": "eslint app components lib firestore.rules.test.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "firebase emulators:exec --project demo-planly --only auth,firestore \"node --test dates.test.mjs offline-queue.test.mjs firestore.rules.test.ts\"",
-    "emulators": "firebase emulators:start --project demo-planly"
+    "test": "firebase emulators:exec --project demo-planlyyy --only auth,firestore \"node --test dates.test.mjs offline-queue.test.mjs firestore.rules.test.ts\"",
+    "emulators": "firebase emulators:start --project demo-planlyyy"
   },
   "dependencies": {
     "@fontsource/eczar": "^5.3.1",

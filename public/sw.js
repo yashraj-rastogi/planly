@@ -1,4 +1,4 @@
-const CACHE = "planly-static-v1";
+const CACHE = "planlyyy-static-v1";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -20,7 +20,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("planly-static-") && key !== CACHE)
+            .filter((key) => key.startsWith("planlyyy-static-") && key !== CACHE)
             .map((key) => caches.delete(key)),
         ),
       )

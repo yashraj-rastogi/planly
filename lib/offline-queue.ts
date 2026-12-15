@@ -1,4 +1,4 @@
-export type QueuedAction = "add" | "edit" | "remove" | "tick" | "proof";
+export type QueuedAction = "add" | "edit" | "remove" | "tick";
 
 export type QueueStatus = "pending" | "conflict" | "closed" | "failed";
 
@@ -21,12 +21,12 @@ export type QueueEntry = {
 export type SendResult =
   | { ok: true; revision: number; ids?: string[] }
   | {
-      ok: false;
-      status: number;
-      error: string;
-      revision?: number;
-      network?: boolean;
-    };
+    ok: false;
+    status: number;
+    error: string;
+    revision?: number;
+    network?: boolean;
+  };
 
 export interface QueueStorage {
   all(): Promise<QueueEntry[]>;
@@ -35,7 +35,7 @@ export interface QueueStorage {
   clearUser(uid?: string): Promise<void>;
 }
 
-const DB_NAME = "planly-offline";
+const DB_NAME = "planlyyy-offline";
 const DB_VERSION = 1;
 const STORE = "queue";
 

@@ -15,7 +15,7 @@ export default function Notice({
       <p>{children}</p>
       <div className="flex flex-wrap gap-3">
         <Link className="button" href="/">
-          ← Back to Planly
+          ← Back to planlyyy
         </Link>
         {secondary && (
           <Link className="button dark" href={secondary.href}>

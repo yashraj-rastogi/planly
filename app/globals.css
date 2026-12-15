@@ -95,6 +95,14 @@ h2 span {
   color: white;
   box-shadow: 3px 3px var(--accent);
 }
+.button.sky {
+  background: var(--sky);
+  color: var(--ink);
+}
+.button.missedBtn {
+  background: var(--missed);
+  color: var(--ink);
+}
 .hero {
   grid-template-columns: 1.1fr 1fr;
   gap: 8%;
@@ -847,6 +855,63 @@ body > .firebase-emulator-warning {
 }
 .reviewBox button {
   margin: 8px 12px 8px 0;
+}
+.reviewBox input[type="file"] {
+  padding: 10px;
+  font:
+    15px var(--body),
+    system-ui;
+}
+.proofPreview,
+.proofPartner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+.proofThumbBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  border: var(--edge);
+  box-shadow: 2px 2px var(--ink);
+  padding: 4px 10px 4px 4px;
+  text-decoration: none;
+  font:
+    500 14px var(--label),
+    system-ui;
+}
+.proofThumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border: 1px solid var(--ink);
+}
+.proofDialog {
+  margin: auto;
+  padding: 16px;
+  max-width: min(92vw, 720px);
+  max-height: 90dvh;
+  background: white;
+  border: var(--edge);
+  box-shadow: 6px 6px var(--ink);
+}
+.proofDialog::backdrop {
+  background: rgb(15 31 26 / 0.65);
+}
+.proofDialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.proofFull {
+  max-width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
+  border: var(--edge);
+  background: var(--paper);
 }
 .danger {
   border-color: var(--missed);

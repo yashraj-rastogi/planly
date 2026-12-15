@@ -1,4 +1,4 @@
-import { sweep } from "../../../lib/sweep";
+import { pruneOldProofPhotos, sweep } from "../../../lib/sweep";
 import { createHash } from "node:crypto";
 import { FieldValue, type DocumentData } from "firebase-admin/firestore";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
@@ -19,6 +19,9 @@ function fail(status: number, message: string, revision?: number): never {
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const valid = (id: unknown) =>
   typeof id === "string" && /^[\w-]{1,100}$/.test(id);
+const proofPhotoPattern =
+  /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
+const MAX_PROOF_DATA_URL_LENGTH = 350_000;
 function fields(d: DocumentData) {
   const { priority, titleVisible } = d;
   const title = typeof d.title === "string" ? d.title.trim() : "";
@@ -166,7 +169,7 @@ export async function POST(req: Request) {
           tx.update(tasks.doc(id), {
             ...shared,
             ...(committed ? { changedAfterCommit: true } : {}),
-            ...(!f.titleVisible ? { proofUrl: null } : {}),
+            ...(!f.titleVisible ? { proofPhoto: null, proofUrl: null } : {}),
           });
         else
           tx.create(tasks.doc(id), {
@@ -277,7 +280,7 @@ export async function POST(req: Request) {
         if (action === "proof") {
           if (task.status !== "done" || date !== today)
             fail(409, "Only completed tasks today can have proof.", revision);
-          const { proofUrl, score } = data;
+          const { proofPhoto, score } = data;
           if (
             score !== null &&
             (typeof score !== "number" ||
@@ -286,19 +289,22 @@ export async function POST(req: Request) {
               score > 100000)
           )
             fail(400, "Score must be between 0 and 100000.");
-          if (proofUrl !== null) {
+          if (proofPhoto !== null) {
             if (
-              typeof proofUrl !== "string" ||
-              !proofUrl.startsWith("https://") ||
-              !URL.canParse(proofUrl) ||
-              new URL(proofUrl).protocol !== "https:"
+              typeof proofPhoto !== "string" ||
+              proofPhoto.length > MAX_PROOF_DATA_URL_LENGTH ||
+              !proofPhotoPattern.test(proofPhoto)
             )
-              fail(400, "Enter a valid HTTPS link.");
+              fail(400, "Upload a valid compressed image under 250 KB.");
           }
-          tx.update(titles.doc(taskId), { proofUrl });
+          tx.update(titles.doc(taskId), {
+            proofPhoto,
+            proofUrl: FieldValue.delete(),
+          });
           tx.update(ref, {
             score,
-            proofUrl: task.titleVisible ? proofUrl : null,
+            proofPhoto: task.titleVisible ? proofPhoto : null,
+            proofUrl: FieldValue.delete(),
             updatedAt: now,
             revision: revision + 1,
           });
@@ -308,9 +314,10 @@ export async function POST(req: Request) {
           save(taskId, data, task.routineId, true);
           if (task.status === "done")
             tx.update(ref, {
-              proofUrl: data.titleVisible
-                ? (secret.get("proofUrl") ?? null)
+              proofPhoto: data.titleVisible
+                ? (secret.get("proofPhoto") ?? null)
                 : null,
+              proofUrl: null,
             });
         } else if (action === "tick") {
           if (typeof data.done !== "boolean")
@@ -318,11 +325,16 @@ export async function POST(req: Request) {
           const delta = Number(data.done) - Number(task.status === "done");
           if (!delta) fail(409, "Task already updated.", revision);
           adjust(taskId, delta);
-          if (!data.done) tx.update(titles.doc(taskId), { proofUrl: null });
+          if (!data.done)
+            tx.update(titles.doc(taskId), {
+              proofPhoto: null,
+              proofUrl: FieldValue.delete(),
+            });
           tx.update(ref, {
             status: data.done ? "done" : "planned",
             doneAt: data.done ? now : null,
             score: null,
+            proofPhoto: null,
             proofUrl: null,
             updatedAt: now,
             revision: revision + 1,
@@ -332,9 +344,14 @@ export async function POST(req: Request) {
           if (action === "replace" && !originals.includes(taskId))
             fail(409, "Only original goals can be replaced.", revision);
           if (task.status === "done") adjust(taskId, -1);
+          tx.update(titles.doc(taskId), {
+            proofPhoto: null,
+            proofUrl: FieldValue.delete(),
+          });
           tx.update(ref, {
             status: "dropped",
             score: null,
+            proofPhoto: null,
             proofUrl: null,
             doneAt: null,
             updatedAt: now,
@@ -349,6 +366,7 @@ export async function POST(req: Request) {
             tx.update(ref, {
               status: "skipped",
               title: null,
+              proofPhoto: null,
               proofUrl: null,
               updatedAt: now,
               revision: revision + 1,
@@ -436,6 +454,9 @@ export async function POST(req: Request) {
       });
       return answer;
     });
+    if (action === "proof") {
+      await pruneOldProofPhotos(db, uid, pairId, date);
+    }
     return Response.json(result);
   } catch (e) {
     if (e instanceof Problem)

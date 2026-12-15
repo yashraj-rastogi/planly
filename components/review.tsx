@@ -359,7 +359,7 @@ export function Preferences({ uid }: { uid: string }) {
       </label>
       <p>
         Existing tasks and routines keep their visibility. Hidden titles also
-        keep proof links private. Scores are shared.
+        keep proof photos private. Scores are shared.
       </p>
       <p role="status">{error}</p>
     </section>
@@ -424,7 +424,9 @@ export function DeleteAccount({
           )}
         </>
       ) : (
-        <button onClick={() => ask(true)}>Delete my account</button>
+        <button className="button missedBtn" onClick={() => ask(true)}>
+          Delete my account
+        </button>
       )}
       <p role="alert">{message}</p>
     </section>

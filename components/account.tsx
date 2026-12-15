@@ -50,7 +50,7 @@ export function AccountLink() {
   useEffect(() => {
     try {
       return onAuthStateChanged(firebaseClient().auth, set);
-    } catch {}
+    } catch { }
   }, []);
   return user ? (
     <div className="flex items-center gap-3">
@@ -58,7 +58,7 @@ export function AccountLink() {
       <button
         className="button dark"
         onClick={async () => {
-          await clearAccountQueue(user.uid).catch(() => {});
+          await clearAccountQueue(user.uid).catch(() => { });
           await signOut(firebaseClient().auth);
           location.replace("/");
         }}
@@ -104,8 +104,8 @@ export default function Account() {
   }, [moreOpen]);
   useEffect(() => {
     let live = true,
-      stopProfile = () => {},
-      stopPair = () => {},
+      stopProfile = () => { },
+      stopPair = () => { },
       revision = 0;
     const problem = () => {
       if (live)
@@ -141,7 +141,7 @@ export default function Account() {
             (snap) => {
               if (snap.get("deleting") || !snap.exists()) {
                 stopPair();
-                clearAccountQueue(user.uid).catch(() => {});
+                clearAccountQueue(user.uid).catch(() => { });
                 pause(user);
                 return;
               }
@@ -153,7 +153,7 @@ export default function Account() {
               set(null);
               const id = snap.data()?.pairId;
               if (!id) {
-                clearAccountQueue(user.uid).catch(() => {});
+                clearAccountQueue(user.uid).catch(() => { });
                 if (path != "/pair") {
                   if (generation > 1) location.replace("/pair" + suffix);
                   else router.replace("/pair" + suffix);
@@ -170,8 +170,8 @@ export default function Account() {
                         ? path
                         : "/pair"
                       : ["/partner", "/week", "/settings", "/backlog"].includes(
-                            path,
-                          )
+                        path,
+                      )
                         ? path
                         : "/today";
                   if (path !== target) router.replace(target);
@@ -191,7 +191,7 @@ export default function Account() {
                       return;
                     }
                     if (!latest.pairId) {
-                      clearAccountQueue(user.uid).catch(() => {});
+                      clearAccountQueue(user.uid).catch(() => { });
                       if (path === "/pair") set({ user, pair: null });
                       else location.replace("/pair");
                     } else if (latest.pairId !== id) location.replace("/today");
@@ -251,7 +251,7 @@ export default function Account() {
   if (!user)
     return (
       <section className="notice">
-        <h1>Welcome to Planly</h1>
+        <h1>Welcome to planlyyy</h1>
         <p>Sign in to connect with your study partner.</p>
         <button
           className="button"
@@ -275,14 +275,14 @@ export default function Account() {
           Continue with Google
         </button>
         <p role="alert">{error}</p>
-        <Link href="/">← Back to Planly</Link>
+        <Link href="/">← Back to planlyyy</Link>
       </section>
     );
   const partnerId = pair?.memberIds.find((id) => id !== user.uid);
   if (pair?.state === "active" && partnerId)
     return (
       <>
-        <nav className="appnav" aria-label="Planly">
+        <nav className="appnav" aria-label="planlyyy">
           {["Today", "Partner", "Backlog", "Week", "Settings"].map((name) => {
             const href = "/" + name.toLowerCase();
             const mobileSecondary = name === "Week" || name === "Settings";
@@ -424,7 +424,7 @@ function Pairing({
     try {
       await post(user, action, body);
       if (action === "leave") {
-        await clearAccountQueue(user.uid).catch(() => {});
+        await clearAccountQueue(user.uid).catch(() => { });
         location.replace("/pair");
       }
     } catch (e) {
@@ -437,18 +437,18 @@ function Pairing({
   const partner = pair?.memberIds.find((id) => id !== user.uid);
   const share = pair
     ? "https://wa.me/?text=" +
-      encodeURIComponent(
-        "Join me on Planly with code " +
-          pair.inviteCode +
-          " " +
-          location.origin +
-          "/pair?code=" +
-          pair.inviteCode,
-      )
+    encodeURIComponent(
+      "Join me on planlyyy with code " +
+      pair.inviteCode +
+      " " +
+      location.origin +
+      "/pair?code=" +
+      pair.inviteCode,
+    )
     : "";
   return (
     <section className="account">
-      <div className="eyebrow">{user.displayName || user.email}</div>
+      <div className="eyebrow">Partner - {user.displayName}</div>
       {!settings && (
         <h1>
           {!pair
@@ -568,7 +568,7 @@ function Pairing({
             </div>
           ) : (
             <button
-              className="underline"
+              className="button sky"
               disabled={busy}
               onClick={() => confirm(true)}
             >

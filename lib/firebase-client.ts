@@ -15,7 +15,7 @@ function init() {
   const app = initializeApp(config);
   const auth = getAuth(app);
   const db = getFirestore(app);
-  if (config.projectId === "demo-planly") {
+  if (config.projectId === "demo-planlyyy") {
     connectAuthEmulator(auth, "http://127.0.0.1:9099");
     connectFirestoreEmulator(db, "127.0.0.1", 8080);
   }

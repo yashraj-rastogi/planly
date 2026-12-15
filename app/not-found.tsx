@@ -1,8 +1,8 @@
 import Notice from "../components/notice";
 
 export const metadata = {
-  title: "Not found | Planly",
-  description: "This Planly page could not be found.",
+  title: "Not found | planlyyy",
+  description: "This planlyyy page could not be found.",
 };
 
 export default function NotFound() {

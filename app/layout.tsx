@@ -19,7 +19,7 @@ const label = localFont({
   variable: "--label",
 });
 export const metadata: Metadata = {
-  title: "Planly: study with a partner who sees your plan",
+  title: "planlyyy: study with a partner who sees your plan",
   description:
     "Commit to a daily plan and let a friend see whether you kept it.",
   icons: {
@@ -46,7 +46,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <ServiceWorkerRegister />
         <header className="flex justify-between items-center">
           <Link href="/" className="brand">
-            <span aria-hidden>✓</span>Planly
+            <span aria-hidden>✓</span>planlyyy
           </Link>
           <AccountLink />
         </header>
@@ -54,7 +54,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <footer className="flex items-center gap-6">
-          <strong className="mr-auto">Planly</strong>
+          <strong className="mr-auto">planlyyy</strong>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
         </footer>

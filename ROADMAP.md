@@ -1,4 +1,4 @@
-# Planly development roadmap
+# planlyyy development roadmap
 
 Build in order. Check off work only after verification. Each phase includes manual actions for Yashraj and a completion test. Follow AGENTS.md at phase boundaries.
 

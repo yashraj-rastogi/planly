@@ -14,7 +14,7 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:8080");
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:9099");
   const env = await initializeTestEnvironment({
-    projectId: "demo-planly",
+    projectId: "demo-planlyyy",
     firestore: { rules: readFileSync("firestore.rules", "utf8") },
   });
   const server = spawn(
@@ -31,8 +31,8 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
       stdio: "inherit",
       env: {
         ...process.env,
-        NEXT_PUBLIC_FIREBASE_PROJECT_ID: "demo-planly",
-        FIREBASE_ADMIN_PROJECT_ID: "demo-planly",
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: "demo-planlyyy",
+        FIREBASE_ADMIN_PROJECT_ID: "demo-planlyyy",
       },
     },
   );
@@ -255,30 +255,40 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   );
   for (const done of [true, false, true])
     await plan("tick", rev++, { taskId: extra, done });
+  const samplePhoto = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
   const proof = {
     taskId: ids[0],
-    proofUrl: "https://example.org/private-result",
+    proofPhoto: samplePhoto,
     score: 0,
   };
   await plan("proof", rev, { ...proof, score: 100001 }, 400);
-  await plan("proof", rev, { ...proof, proofUrl: "http://example.org" }, 400);
+  await plan("proof", rev, { ...proof, proofPhoto: "http://example.org" }, 400);
+  await plan(
+    "proof",
+    rev,
+    {
+      ...proof,
+      proofPhoto: "data:image/jpeg;base64," + "A".repeat(350001),
+    },
+    400,
+  );
   await plan("proof", rev++, proof);
   const proofPath = path + "/tasks/" + ids[0];
   const privatePath = path + "/taskTitles/" + ids[0];
-  assert.equal((await winner.db.doc(proofPath).get()).get("proofUrl"), null);
+  assert.equal((await winner.db.doc(proofPath).get()).get("proofPhoto"), null);
   assert.equal((await winner.db.doc(proofPath).get()).get("score"), 0);
   assert.equal(
-    (await a.db.doc(privatePath).get()).get("proofUrl"),
-    proof.proofUrl,
+    (await a.db.doc(privatePath).get()).get("proofPhoto"),
+    proof.proofPhoto,
   );
   await assertFails(winner.db.doc(privatePath).get());
   await plan("edit", rev++, { ...task, taskId: ids[0], titleVisible: true });
   assert.equal(
-    (await winner.db.doc(proofPath).get()).get("proofUrl"),
-    proof.proofUrl,
+    (await winner.db.doc(proofPath).get()).get("proofPhoto"),
+    proof.proofPhoto,
   );
   await plan("edit", rev++, { ...task, taskId: ids[0] });
-  assert.equal((await winner.db.doc(proofPath).get()).get("proofUrl"), null);
+  assert.equal((await winner.db.doc(proofPath).get()).get("proofPhoto"), null);
   const profilePath = "users/" + a.uid;
   const reflection = profilePath + "/reflections/" + date;
   const note5 = {
@@ -312,8 +322,14 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
     [3, 5, 1],
   );
   await plan("commit", 3, { date: tomorrow }, 409);
-  // An incomplete and a rested day, both closed while the app slept.
+  // An incomplete and a rested day, both closed while the app slept, plus proof-photo 2-day pruning.
   const past = ["2001-02-01", "2001-02-02"];
+  const yesterday = new Date(Date.parse(date) - 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const twoDaysAgo = new Date(Date.parse(date) - 2 * 86400000)
+    .toISOString()
+    .slice(0, 10);
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     for (const [index, day] of past.entries()) {
@@ -339,8 +355,45 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
         .doc(path + "/taskTitles/old" + index)
         .set({ ownerId: a.uid, title: task.title, date: day });
     }
+    for (const [label, day] of [
+      ["recentDone", yesterday],
+      ["staleDone", twoDaysAgo],
+    ]) {
+      await db.doc(path + "/tasks/" + label).set({
+        ...task,
+        title: task.title,
+        titleVisible: true,
+        ownerId: a.uid,
+        date: day,
+        status: "done",
+        proofPhoto: samplePhoto,
+        revision: 1,
+      });
+      await db.doc(path + "/taskTitles/" + label).set({
+        ownerId: a.uid,
+        title: task.title,
+        date: day,
+        proofPhoto: samplePhoto,
+      });
+    }
   });
   await Promise.all([plan("sweep", 0), plan("sweep", 0)]);
+  assert.equal(
+    (await a.db.doc(path + "/tasks/recentDone").get()).get("proofPhoto"),
+    samplePhoto,
+  );
+  assert.equal(
+    (await a.db.doc(path + "/taskTitles/recentDone").get()).get("proofPhoto"),
+    samplePhoto,
+  );
+  assert.equal(
+    (await a.db.doc(path + "/tasks/staleDone").get()).get("proofPhoto"),
+    null,
+  );
+  assert.equal(
+    (await a.db.doc(path + "/taskTitles/staleDone").get()).get("proofPhoto"),
+    null,
+  );
   const backlog = path + "/backlog/old0";
   assert.equal((await a.db.doc(backlog).get()).get("state"), "open");
   await assertFails(winner.db.doc(backlog).get());

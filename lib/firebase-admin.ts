@@ -10,7 +10,7 @@ export function firebaseAdmin() {
     /\\n/g,
     "\n",
   );
-  const demo = projectId === "demo-planly";
+  const demo = projectId === "demo-planlyyy";
   if (!projectId || (!demo && projectId !== process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID))
     throw Error("Check Firebase project IDs");
   if (demo) {
@@ -24,9 +24,9 @@ export function firebaseAdmin() {
       demo
         ? { projectId }
         : {
-            projectId,
-            credential: cert({ projectId, clientEmail, privateKey }),
-          },
+          projectId,
+          credential: cert({ projectId, clientEmail, privateKey }),
+        },
     );
   return { auth: getAuth(app), db: getFirestore(app) };
 }

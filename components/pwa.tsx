@@ -10,7 +10,7 @@ export function ServiceWorkerRegister() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator))
       return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js").catch(() => { });
   }, []);
   return null;
 }
@@ -36,7 +36,7 @@ export function InstallHelp() {
     const onInstalled = () => {
       setInstalled(true);
       setPrompt(null);
-      setStatus("Planly is installed on this device.");
+      setStatus("planlyyy is installed on this device.");
     };
     media.addEventListener("change", onMode);
     window.addEventListener("beforeinstallprompt", onPrompt);
@@ -54,7 +54,7 @@ export function InstallHelp() {
     const { outcome } = await prompt.userChoice;
     if (outcome === "accepted") {
       setPrompt(null);
-      setStatus("Installing Planly…");
+      setStatus("Installing planlyyy…");
     } else {
       setStatus("Installation dismissed. You can install anytime from here.");
     }
@@ -62,13 +62,13 @@ export function InstallHelp() {
 
   return (
     <section className="panel">
-      <h2>Install Planly</h2>
+      <h2>Install planlyyy</h2>
       {installed ? (
-        <p>Planly is running in standalone app mode on this device.</p>
+        <p>planlyyy is running in standalone app mode on this device.</p>
       ) : prompt ? (
         <>
           <p>
-            Install Planly for home-screen launch and offline shell support.
+            Install planlyyy for home-screen launch and offline shell support.
           </p>
           <button type="button" className="button" onClick={install}>
             Install app
@@ -77,7 +77,7 @@ export function InstallHelp() {
       ) : (
         <>
           <p>
-            Add Planly to your home screen for quick launch. Private data stays
+            Add planlyyy to your home screen for quick launch. Private data stays
             out of static caches, while offline draft edits sync when you
             reconnect.
           </p>
