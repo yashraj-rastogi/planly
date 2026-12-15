@@ -10,9 +10,9 @@ export function firebaseAdmin() {
     /\\n/g,
     "\n",
   );
-  if (!projectId || projectId !== process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID)
-    throw Error("Check Firebase project IDs");
   const demo = projectId === "demo-planly";
+  if (!projectId || (!demo && projectId !== process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID))
+    throw Error("Check Firebase project IDs");
   if (demo) {
     process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
     process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";

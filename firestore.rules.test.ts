@@ -592,4 +592,21 @@ test("pair lifecycle, races, isolation and revocation", async (t) => {
   await env.withSecurityRulesDisabled(async (ctx) =>
     assert.equal((await ctx.firestore().doc(path).get()).exists, false),
   );
+  // Phase 6 static PWA assets, legal pages and custom 404 checks.
+  const manifestRes = await fetch(url + "/manifest.webmanifest");
+  assert.equal(manifestRes.status, 200);
+  const manifest = await manifestRes.json();
+  assert.equal(manifest.start_url, "/today");
+  assert.equal(manifest.display, "standalone");
+  assert.ok(
+    manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable"),
+  );
+  const swRes = await fetch(url + "/sw.js");
+  assert.equal(swRes.status, 200);
+  const swText = await swRes.text();
+  assert.ok(swText.includes("/offline.html"));
+  assert.equal((await fetch(url + "/offline.html")).status, 200);
+  assert.equal((await fetch(url + "/privacy")).status, 200);
+  assert.equal((await fetch(url + "/terms")).status, 200);
+  assert.equal((await fetch(url + "/missing-route-404")).status, 404);
 });

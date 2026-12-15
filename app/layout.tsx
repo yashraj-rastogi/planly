@@ -1,4 +1,6 @@
 import { AccountLink } from "../components/account";
+import { ServiceWorkerRegister } from "../components/pwa";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
 import "./globals.css";
@@ -16,10 +18,20 @@ const label = localFont({
   src: "../node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2",
   variable: "--label",
 });
-export const metadata = {
+export const metadata: Metadata = {
   title: "Planly: study with a partner who sees your plan",
   description:
     "Commit to a daily plan and let a friend see whether you kept it.",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
+};
+export const viewport: Viewport = {
+  themeColor: "#0f1f1a",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -28,13 +40,19 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       className={[title.variable, body.variable, label.variable].join(" ")}
     >
       <body className="min-h-screen flex flex-col">
+        <a href="#main-content" className="skip-link visually-hidden">
+          Skip to main content
+        </a>
+        <ServiceWorkerRegister />
         <header className="flex justify-between items-center">
           <Link href="/" className="brand">
             <span aria-hidden>✓</span>Planly
           </Link>
           <AccountLink />
         </header>
-        <main className="flex-1">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1">
+          {children}
+        </main>
         <footer className="flex items-center gap-6">
           <strong className="mr-auto">Planly</strong>
           <Link href="/privacy">Privacy</Link>

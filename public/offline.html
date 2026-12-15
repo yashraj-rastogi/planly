@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f1f1a" />
+    <title>Offline | Planly</title>
+    <style>
+      :root {
+        --paper: #f5f2ea;
+        --surface: #ffffff;
+        --ink: #0f1f1a;
+        --accent: #c9f558;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.6 system-ui, -apple-system, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 480px;
+        background: var(--surface);
+        border: 2px solid var(--ink);
+        box-shadow: 5px 5px 0 var(--ink);
+        padding: 28px;
+      }
+      .mark {
+        display: inline-grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        background: var(--accent);
+        border: 2px solid var(--ink);
+        box-shadow: 3px 3px 0 var(--ink);
+        font-weight: 800;
+        font-size: 22px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-family: Georgia, serif;
+        font-size: 32px;
+        line-height: 1.15;
+      }
+      p {
+        margin: 0 0 20px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      button,
+      a {
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 2px solid var(--ink);
+        box-shadow: 3px 3px 0 var(--ink);
+        font: 500 15px/1.3 system-ui, sans-serif;
+        color: var(--ink);
+        background: var(--accent);
+        text-decoration: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+      }
+      a {
+        background: var(--surface);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">✓</div>
+      <h1>You’re offline</h1>
+      <p>
+        Planly could not load this page without an internet connection. Private
+        plans and account data are not cached in offline HTML.
+      </p>
+      <div class="actions">
+        <button type="button" onclick="location.reload()">Try again</button>
+        <a href="/">Go to home</a>
+      </div>
+    </main>
+  </body>
+</html>

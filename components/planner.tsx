@@ -2,7 +2,7 @@
 import { Reflection } from "./review";
 import { Nudges, Reaction } from "./support";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   collection,
@@ -14,6 +14,16 @@ import {
 } from "firebase/firestore";
 import { firebaseClient } from "../lib/firebase-client";
 import { localDay, toMidnight, shift, weekday, readable } from "../lib/dates";
+import {
+  copyableDraft,
+  enqueueMutation,
+  listQueue,
+  removeQueueEntry,
+  replayQueue,
+  type QueueEntry,
+  type QueuedAction,
+  type SendResult,
+} from "../lib/offline-queue";
 
 type Props = {
   partner: { uid: string; zone: string; name: string };
@@ -75,8 +85,54 @@ async function send(user: User, payload: object) {
   if (!res.ok) throw Error(result.error);
   return result;
 }
+async function sendWithStatus(user: User, payload: object): Promise<SendResult> {
+  try {
+    const res = await fetch("/api/plan", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + (await user.getIdToken()),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { ok: true, revision: result.revision, ids: result.ids };
+    }
+    return {
+      ok: false,
+      status: res.status,
+      error: result.error || "Could not update the plan.",
+      revision: result.revision,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: "Offline or unreachable. Saved locally.",
+      network: true,
+    };
+  }
+}
+function useOnline() {
+  const [online, set] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  useEffect(() => {
+    const up = () => set(true);
+    const down = () => set(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => {
+      window.removeEventListener("online", up);
+      window.removeEventListener("offline", down);
+    };
+  }, []);
+  return online;
+}
 export default function Planner(props: Props) {
   const today = useCalendar(props.zone);
+  const online = useOnline();
   const [selection, choose] = useState("");
   const next = selection === shift(today);
   const { user, pairId } = props;
@@ -84,6 +140,7 @@ export default function Planner(props: Props) {
   useEffect(() => {
     let live = true;
     function sync() {
+      if (!navigator.onLine) return;
       send(user, {
         action: "sweep",
         pairId,
@@ -110,10 +167,20 @@ export default function Planner(props: Props) {
   const date = next ? shift(today) : today;
   return (
     <section className="planner">
-      <div className="flex justify-between items-center">
-        <span className="eyebrow">{readable(date)}</span>
+      <div className="flex justify-between items-center gap-3 flex-wrap">
+        <div>
+          <span className="eyebrow">{readable(date)}</span>
+          <h1 className="plannerTitle">{next ? "Tomorrow" : "Today"}</h1>
+        </div>
         <Link href="/partner">My partner ↗</Link>
       </div>
+      {!online && (
+        <div className="panel offlineBanner" role="status">
+          <strong>Offline</strong> · Draft edits and ticks are saved on this
+          device and sync when you reconnect. Commit, rest, routines and backlog
+          require a connection.
+        </div>
+      )}
       <div className="tabs">
         {["Today", "Tomorrow"].map((v, i) => (
           <button
@@ -126,13 +193,21 @@ export default function Planner(props: Props) {
           </button>
         ))}
       </div>
-      {failed && (
+      {failed && online && (
         <p role="alert">
           Past days could not sync.{" "}
           <button onClick={() => location.reload()}>Retry</button>
         </p>
       )}
-      <Daily today={!next} key={date + today} {...props} date={date} />
+      <Daily
+        today={!next}
+        localToday={today}
+        online={online}
+        key={date + today}
+        {...props}
+        date={date}
+        onSwitchToday={() => choose("")}
+      />
     </section>
   );
 }
@@ -141,9 +216,18 @@ function Daily({
   pairId,
   date,
   today,
+  localToday,
+  online,
   zone,
   partner,
-}: Props & { date: string; today: boolean }) {
+  onSwitchToday,
+}: Props & {
+  date: string;
+  today: boolean;
+  localToday: string;
+  online: boolean;
+  onSwitchToday: () => void;
+}) {
   const [day, rev] = useState<Day>();
   const revision = day?.revision,
     committed = !!day?.committedAt,
@@ -162,10 +246,76 @@ function Daily({
   }>();
   const [message, say] = useState("");
   const [busy, lock] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [confirm, setConfirm] = useState("");
   const [defaultVisible, visibility] = useState(true);
   const [retry, refresh] = useState(0);
   const uid = user.uid;
+  const reloadQueue = useCallback(async () => {
+    try {
+      setQueue(await listQueue(uid, pairId));
+    } catch {}
+  }, [uid, pairId]);
+  const flushQueue = useCallback(
+    async (includeFailed = false) => {
+      if (!navigator.onLine) return;
+      const pending = await listQueue(uid, pairId).catch(() => []);
+      if (!pending.length) {
+        setQueue([]);
+        return;
+      }
+      setSyncing(true);
+      try {
+        const res = await replayQueue({
+          uid,
+          pairId,
+          today: localToday,
+          includeFailed,
+          sendFn: (entry) =>
+            sendWithStatus(user, {
+              action: entry.action,
+              ...entry.payload,
+              date: entry.date,
+              pairId: entry.pairId,
+              requestId: entry.requestId,
+              expectedRevision: entry.expectedRevision,
+            }),
+        });
+        setQueue(res.entries);
+        if (res.synced > 0) {
+          say(
+            res.synced === 1
+              ? "Synced 1 offline change."
+              : `Synced ${res.synced} offline changes.`,
+          );
+        }
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [uid, pairId, localToday, user],
+  );
+  useEffect(() => {
+    let active = true;
+    listQueue(uid, pairId)
+      .then((items) => {
+        if (!active) return;
+        setQueue(items);
+        if (online && items.some((q) => q.status === "pending")) {
+          void flushQueue(false);
+        }
+      })
+      .catch(() => {});
+    const onFocus = () => {
+      if (navigator.onLine) void flushQueue(false);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [uid, pairId, flushQueue, online]);
   useEffect(() => {
     const { db } = firebaseClient();
     const pair = doc(db, "pairs", pairId),
@@ -235,7 +385,14 @@ function Daily({
     return () => stop.forEach((fn) => fn());
   }, [uid, pairId, date, retry]);
   useEffect(() => {
-    if (rest || committed || revision === undefined || !series?.length) return;
+    if (
+      !online ||
+      rest ||
+      committed ||
+      revision === undefined ||
+      !series?.length
+    )
+      return;
     let live = true;
     send(user, {
       action: "reconcile",
@@ -250,7 +407,7 @@ function Daily({
     return () => {
       live = false;
     };
-  }, [rest, committed, revision, series, date, pairId, user, retry]);
+  }, [online, rest, committed, revision, series, date, pairId, user, retry]);
   function reset() {
     replacing(false);
     fill({ ...blank, titleVisible: defaultVisible });
@@ -258,8 +415,34 @@ function Daily({
     edit(undefined);
     setConfirm("");
   }
-  async function run(action: string, data: object = {}, fromForm = false) {
+  const queueable = new Set<string>(["add", "edit", "remove", "tick", "proof"]);
+  function describeAction(
+    action: string,
+    data: Record<string, unknown>,
+  ): string {
+    if (typeof data.title === "string" && data.title.trim()) {
+      return `${action === "add" ? "Add" : "Edit"}: ${data.title.trim()}`;
+    }
+    const id = typeof data.taskId === "string" ? data.taskId : "";
+    const existing = tasks?.find((t) => t.id === id);
+    const label = (id && titles[id]) || existing?.title || "Task";
+    if (action === "tick") {
+      return `${data.done ? "Mark done" : "Undo done"}: ${label}`;
+    }
+    if (action === "remove") return `Remove: ${label}`;
+    if (action === "proof") return `Proof/score: ${label}`;
+    return `${action}: ${label}`;
+  }
+  async function run(
+    action: string,
+    data: Record<string, unknown> = {},
+    fromForm = false,
+  ) {
     if (busy || revision === undefined) return;
+    if (!online && !queueable.has(action)) {
+      say("Reconnect to complete this action.");
+      return;
+    }
     if (fromForm && target && target.revision !== revision) {
       say(
         "Plan changed on another device. Review the current list before saving again.",
@@ -267,23 +450,113 @@ function Daily({
       edit({ ...target, revision });
       return;
     }
+    const requestId = crypto.randomUUID();
+    const label = describeAction(action, data);
+    if (!online && queueable.has(action)) {
+      lock(true);
+      try {
+        await enqueueMutation({
+          uid,
+          pairId,
+          date,
+          expectedRevision: revision,
+          requestId,
+          action: action as QueuedAction,
+          payload: data,
+          label,
+        });
+        await reloadQueue();
+        if (fromForm) reset();
+        setConfirm("");
+        say("Saved locally · Pending sync.");
+      } finally {
+        lock(false);
+      }
+      return;
+    }
     lock(true);
     say("");
     try {
-      await send(user, {
+      const res = await sendWithStatus(user, {
         action,
         ...data,
         date,
         pairId,
-        requestId: crypto.randomUUID(),
+        requestId,
         expectedRevision: revision,
       });
-      if (fromForm) reset();
-      setConfirm("");
-    } catch (e) {
-      say(e instanceof Error ? e.message : "Could not save. Please retry.");
+      if (res.ok) {
+        if (fromForm) reset();
+        setConfirm("");
+        return;
+      }
+      if (res.network && queueable.has(action)) {
+        await enqueueMutation({
+          uid,
+          pairId,
+          date,
+          expectedRevision: revision,
+          requestId,
+          action: action as QueuedAction,
+          payload: data,
+          label,
+        });
+        await reloadQueue();
+        if (fromForm) reset();
+        setConfirm("");
+        say("Connection dropped · Saved locally as pending.");
+        return;
+      }
+      say(res.error || "Could not save. Please retry.");
     } finally {
       lock(false);
+    }
+  }
+  async function resolveEntry(entry: QueueEntry, mode: "apply" | "copy" | "discard") {
+    if (mode === "discard") {
+      await removeQueueEntry(entry.id);
+      await reloadQueue();
+      return;
+    }
+    if (mode === "copy") {
+      const draft = copyableDraft(entry);
+      if (draft) {
+        onSwitchToday();
+        fill(draft);
+        edit(undefined);
+        replacing(false);
+        await removeQueueEntry(entry.id);
+        await reloadQueue();
+        say("Draft copied into Today. Review and save when ready.");
+        document.getElementById("task-title")?.focus();
+      }
+      return;
+    }
+    if (mode === "apply" && revision !== undefined) {
+      if (entry.date < localToday || !online) {
+        say("Reconnect on a current day to apply this change.");
+        return;
+      }
+      lock(true);
+      try {
+        const res = await sendWithStatus(user, {
+          action: entry.action,
+          ...entry.payload,
+          date: entry.date,
+          pairId: entry.pairId,
+          requestId: crypto.randomUUID(),
+          expectedRevision: revision,
+        });
+        if (res.ok) {
+          await removeQueueEntry(entry.id);
+          await reloadQueue();
+          say("Applied offline change to the latest plan.");
+        } else {
+          say(res.error);
+        }
+      } finally {
+        lock(false);
+      }
     }
   }
   function start(item: Task | Routine, swap = false) {
@@ -328,6 +601,92 @@ function Daily({
           </button>
         </div>
       )}
+      {queue.length > 0 && (
+        <section className="panel queuePanel" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2>Offline changes ({queue.length})</h2>
+            {online &&
+              queue.some(
+                (q) => q.status === "pending" || q.status === "failed",
+              ) && (
+                <button
+                  type="button"
+                  className="button"
+                  disabled={syncing || busy}
+                  onClick={() => flushQueue(true)}
+                >
+                  {syncing ? "Syncing…" : "Retry sync"}
+                </button>
+              )}
+          </div>
+          {queue.map((entry) => {
+            const draft = copyableDraft(entry);
+            return (
+              <article key={entry.id} className="draft">
+                <div className="flags">
+                  <span>
+                    {entry.status === "pending"
+                      ? "Pending"
+                      : entry.status === "failed"
+                        ? "Sync failed"
+                        : entry.status === "conflict"
+                          ? "Review changes"
+                          : "Closed day"}
+                  </span>
+                  <span>{readable(entry.date)}</span>
+                </div>
+                <h3>{entry.label}</h3>
+                {entry.error && <p>{entry.error}</p>}
+                {entry.status === "conflict" && (
+                  <>
+                    <p>
+                      Latest server plan is on revision {revision ?? "current"}
+                      . Compare with the tasks below before applying or
+                      discarding.
+                    </p>
+                    {entry.date >= localToday && (
+                      <button
+                        type="button"
+                        className="button"
+                        disabled={busy || !online}
+                        onClick={() => resolveEntry(entry, "apply")}
+                      >
+                        Apply to latest
+                      </button>
+                    )}
+                    {draft && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => resolveEntry(entry, "copy")}
+                      >
+                        Edit in form
+                      </button>
+                    )}
+                  </>
+                )}
+                {entry.status === "closed" && draft && (
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={busy}
+                    onClick={() => resolveEntry(entry, "copy")}
+                  >
+                    Copy text to today
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => resolveEntry(entry, "discard")}
+                >
+                  {entry.status === "closed" ? "Dismiss" : "Discard"}
+                </button>
+              </article>
+            );
+          })}
+        </section>
+      )}
       {today && (
         <>
           <div className="scores">
@@ -343,7 +702,7 @@ function Daily({
             <div className="actions">
               {rest ? (
                 <button
-                  disabled={busy}
+                  disabled={busy || !online}
                   className="button"
                   onClick={() => run("rest", { rest: false })}
                 >
@@ -356,7 +715,7 @@ function Daily({
                     Paused tasks won’t enter the backlog.
                   </p>
                   <button
-                    disabled={busy}
+                    disabled={busy || !online}
                     className="button"
                     onClick={() => run("rest", { rest: true })}
                   >
@@ -368,18 +727,24 @@ function Daily({
                 <>
                   <button
                     className="button"
-                    disabled={busy || !tasks.length}
+                    disabled={busy || !online || !tasks.length}
                     onClick={() => run("commit")}
                   >
                     Commit today
                   </button>
                   <button
-                    disabled={busy || tasks.some((t) => t.status === "done")}
+                    disabled={
+                      busy || !online || tasks.some((t) => t.status === "done")
+                    }
                     onClick={() => setConfirm("rest")}
                   >
                     Rest day
                   </button>
-                  <p>Commit once. Later additions count separately.</p>
+                  <p>
+                    {online
+                      ? "Commit once. Later additions count separately."
+                      : "Connect to commit or declare rest."}
+                  </p>
                 </>
               )}
             </div>
@@ -396,8 +761,27 @@ function Daily({
               </small>
             </div>
             {committed && <Originals uid={uid} pairId={pairId} date={date} />}
+            <p className="visually-hidden" role="status">
+              {!tasks ? "Loading your plan…" : ""}
+            </p>
             {!tasks ? (
-              <p>Loading your plan…</p>
+              <div
+                className="skeleton"
+                aria-busy="true"
+                aria-hidden="true"
+                inert
+              >
+                <article className="draft">
+                  <span className="rank medium">Medium</span>
+                  <h3>Loading planned task title</h3>
+                  <p>Loading status and actions</p>
+                </article>
+                <article className="draft">
+                  <span className="rank low">Low</span>
+                  <h3>Loading second planned task</h3>
+                  <p>Loading status and actions</p>
+                </article>
+              </div>
             ) : !tasks.length ? (
               <div className="empty">
                 Nothing planned yet. Add your first task.
@@ -405,6 +789,10 @@ function Daily({
             ) : (
               tasks.map((t, i) => {
                 const title = titles[t.id] ?? t.title;
+                const taskLabel = title || t.category || "task";
+                const pendingItem = queue.some(
+                  (q) => q.date === date && q.payload.taskId === t.id,
+                );
                 return (
                   <article key={t.id} className="draft">
                     {t.addedAfterCommit && !tasks[i - 1]?.addedAfterCommit && (
@@ -415,7 +803,7 @@ function Daily({
                       <span>{t.category}</span>
                     </div>
                     <h3>{title || "Loading title…"}</h3>
-                    <Flags task={t} />
+                    <Flags task={t} pending={pendingItem} />
                     {today && t.status === "done" && (
                       <details className="reviewBox">
                         <summary>
@@ -438,27 +826,27 @@ function Daily({
                             });
                           }}
                         >
-                          <label>
+                          <label htmlFor={"proof-url-" + t.id}>
                             Proof link
-                            <input
-                              type="url"
-                              pattern="https://.+"
-                              placeholder="https://"
-                              name="proofUrl"
-                              defaultValue={proofs[t.id] ?? ""}
-                            />
                           </label>
-                          <label>
-                            Score
-                            <input
-                              type="number"
-                              name="score"
-                              min="0"
-                              max="100000"
-                              step="any"
-                              defaultValue={t.score ?? ""}
-                            />
-                          </label>
+                          <input
+                            id={"proof-url-" + t.id}
+                            type="url"
+                            pattern="https://.+"
+                            placeholder="https://"
+                            name="proofUrl"
+                            defaultValue={proofs[t.id] ?? ""}
+                          />
+                          <label htmlFor={"proof-score-" + t.id}>Score</label>
+                          <input
+                            id={"proof-score-" + t.id}
+                            type="number"
+                            name="score"
+                            min="0"
+                            max="100000"
+                            step="any"
+                            defaultValue={t.score ?? ""}
+                          />
                           <p>
                             {t.titleVisible
                               ? "Your partner can see both fields."
@@ -479,6 +867,11 @@ function Daily({
                       <button
                         className="tick"
                         aria-pressed={t.status === "done"}
+                        aria-label={
+                          (t.status === "done" ? "Undo done" : "Mark done") +
+                          ": " +
+                          taskLabel
+                        }
                         disabled={busy}
                         onClick={() =>
                           run("tick", {
@@ -498,7 +891,8 @@ function Daily({
                       <>
                         {committed && day?.originalIds.includes(t.id) && (
                           <button
-                            disabled={!title || busy}
+                            disabled={!title || busy || !online}
+                            aria-label={"Replace goal: " + taskLabel}
                             onClick={() => start(t, true)}
                           >
                             Replace goal
@@ -506,6 +900,7 @@ function Daily({
                         )}
                         <button
                           disabled={!title || busy}
+                          aria-label={"Edit: " + taskLabel}
                           onClick={() => start(t)}
                         >
                           Edit
@@ -534,7 +929,18 @@ function Daily({
                             </button>
                           </>
                         ) : (
-                          <button onClick={() => setConfirm(t.id)}>
+                          <button
+                            aria-label={
+                              (committed
+                                ? "Drop"
+                                : t.routineId
+                                  ? "Skip this date"
+                                  : "Remove") +
+                              ": " +
+                              taskLabel
+                            }
+                            onClick={() => setConfirm(t.id)}
+                          >
                             {committed
                               ? "Drop"
                               : t.routineId
@@ -561,7 +967,11 @@ function Daily({
                             .filter((_, i) => r.weekdays.includes(i + 1))
                             .join(", ")}
                     </p>
-                    <button disabled={busy} onClick={() => start(r)}>
+                    <button
+                      disabled={busy || !online}
+                      aria-label={"Edit routine: " + r.title}
+                      onClick={() => start(r)}
+                    >
                       Edit routine
                     </button>
                     {confirm === r.id ? (
@@ -571,7 +981,7 @@ function Daily({
                           to remove them separately.
                         </p>
                         <button
-                          disabled={busy}
+                          disabled={busy || !online}
                           onClick={() =>
                             run("endRoutine", {
                               routineId: r.id,
@@ -584,7 +994,11 @@ function Daily({
                         <button onClick={() => setConfirm("")}>Cancel</button>
                       </>
                     ) : (
-                      <button onClick={() => setConfirm(r.id)}>
+                      <button
+                        disabled={busy || !online}
+                        aria-label={"End routine: " + r.title}
+                        onClick={() => setConfirm(r.id)}
+                      >
                         End routine
                       </button>
                     )}
@@ -721,7 +1135,8 @@ function Daily({
               disabled={
                 busy ||
                 revision === undefined ||
-                (!!target?.routine && !days.length)
+                (!!target?.routine && !days.length) ||
+                (!online && (days.length > 0 || !!target?.routine || replace))
               }
             >
               {busy
@@ -871,9 +1286,18 @@ function Score({
     </section>
   );
 }
-function Flags({ task, closed = false }: { task: Task; closed?: boolean }) {
+function Flags({
+  task,
+  closed = false,
+  pending = false,
+}: {
+  task: Task;
+  closed?: boolean;
+  pending?: boolean;
+}) {
   return (
     <div className="flags">
+      {pending && <span>◷ Pending sync</span>}
       {task.status === "done" && <span className="finished">✓ Done</span>}
       {task.status === "dropped" && <span>× Dropped</span>}
       {(task.status === "missed" || (closed && task.status === "planned")) && (
@@ -912,17 +1336,16 @@ export function PartnerDrafts({
     <div className="partnerDrafts">
       {!compact && (
         <div className="daypick">
-          <label>
-            Study date{" "}
-            <input
-              type="date"
-              max={today}
-              value={date}
-              onChange={(e) =>
-                pick(e.target.value >= today ? "" : e.target.value)
-              }
-            />
-          </label>
+          <label htmlFor="partner-date">Study date</label>
+          <input
+            id="partner-date"
+            type="date"
+            max={today}
+            value={date}
+            onChange={(e) =>
+              pick(e.target.value >= today ? "" : e.target.value)
+            }
+          />
           <button onClick={() => pick("")}>Today</button>
         </div>
       )}
@@ -1101,6 +1524,7 @@ function Recovery({
   const [message, say] = useState("");
   const [busy, lock] = useState(false);
   const [failed, error] = useState(false);
+  const online = useOnline();
   const uid = user.uid;
   useEffect(() => {
     const pair = doc(firebaseClient().db, "pairs", pairId);
@@ -1123,18 +1547,20 @@ function Recovery({
       (s) => update((s.data() ?? { revision: 0 }) as Day),
       () => error(true),
     );
-    send(user, {
-      action: "sweep",
-      date: today,
-      pairId,
-      expectedRevision: 0,
-      requestId: crypto.randomUUID(),
-    }).catch(() => error(true));
+    if (navigator.onLine) {
+      send(user, {
+        action: "sweep",
+        date: today,
+        pairId,
+        expectedRevision: 0,
+        requestId: crypto.randomUUID(),
+      }).catch(() => error(true));
+    }
     return () => {
       stop();
       off();
     };
-  }, [uid, user, pairId, today]);
+  }, [uid, user, pairId, today, online]);
   async function handle(action: string, sourceTaskId: string) {
     if (busy || !day) return;
     if (!navigator.onLine) {
@@ -1164,6 +1590,11 @@ function Recovery({
       <div className="eyebrow">Only you</div>
       <h1>Backlog</h1>
       <p>Pull a task into today or drop it. Past scores stay the same.</p>
+      {!online && (
+        <div className="panel offlineBanner" role="status">
+          <strong>Offline</strong> · Reconnect to pull or drop backlog items.
+        </div>
+      )}
       {day?.rest ? (
         <p>Undo rest in Today to pull a task.</p>
       ) : day?.committedAt ? (
@@ -1173,7 +1604,12 @@ function Recovery({
       {failed ? (
         <button onClick={() => location.reload()}>Could not sync. Retry</button>
       ) : !items ? (
-        "Loading…"
+        <div className="skeleton" aria-busy="true" aria-hidden="true" inert>
+          <article className="draft">
+            <span className="rank">Category</span>
+            <h3>Loading backlog item</h3>
+          </article>
+        </div>
       ) : !items.length ? (
         <div className="empty">Backlog is clear</div>
       ) : (
@@ -1181,7 +1617,7 @@ function Recovery({
           <BacklogRow
             key={item.sourceTaskId}
             {...{ item, pairId, today, handle }}
-            disabled={busy || !day}
+            disabled={busy || !day || !online}
             rest={!!day?.rest}
           />
         ))
@@ -1248,11 +1684,16 @@ function BacklogRow({
           <button
             className="button"
             disabled={disabled || rest || !title}
+            aria-label={"Pull into today: " + (title || "task")}
             onClick={() => handle("pull", id)}
           >
             Pull into today
           </button>
-          <button disabled={disabled} onClick={() => ask(true)}>
+          <button
+            disabled={disabled}
+            aria-label={"Drop: " + (title || "task")}
+            onClick={() => ask(true)}
+          >
             Drop
           </button>
         </>

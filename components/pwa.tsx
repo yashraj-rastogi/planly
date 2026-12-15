@@ -1,0 +1,100 @@
+"use client";
+import { useEffect, useState } from "react";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+export function ServiceWorkerRegister() {
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator))
+      return;
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, []);
+  return null;
+}
+
+export function InstallHelp() {
+  const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+  });
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    const media = window.matchMedia("(display-mode: standalone)");
+    const onMode = () => setInstalled(media.matches);
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setPrompt(null);
+      setStatus("Planly is installed on this device.");
+    };
+    media.addEventListener("change", onMode);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      media.removeEventListener("change", onMode);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  async function install() {
+    if (!prompt) return;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === "accepted") {
+      setPrompt(null);
+      setStatus("Installing Planly…");
+    } else {
+      setStatus("Installation dismissed. You can install anytime from here.");
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h2>Install Planly</h2>
+      {installed ? (
+        <p>Planly is running in standalone app mode on this device.</p>
+      ) : prompt ? (
+        <>
+          <p>
+            Install Planly for home-screen launch and offline shell support.
+          </p>
+          <button type="button" className="button" onClick={install}>
+            Install app
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            Add Planly to your home screen for quick launch. Private data stays
+            out of static caches, while offline draft edits sync when you
+            reconnect.
+          </p>
+          <ul>
+            <li>
+              <strong>iPhone / iPad (Safari):</strong> Tap Share, then choose{" "}
+              <em>Add to Home Screen</em>.
+            </li>
+            <li>
+              <strong>Android / Desktop (Chrome or Edge):</strong> Open the
+              browser menu and choose <em>Install app</em> or{" "}
+              <em>Add to Home screen</em>.
+            </li>
+          </ul>
+        </>
+      )}
+      {status && <p role="status">{status}</p>}
+    </section>
+  );
+}

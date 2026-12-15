@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { signOut, type User } from "firebase/auth";
 import { firebaseClient } from "../lib/firebase-client";
+import { clearAccountQueue } from "../lib/offline-queue";
 import {
   localDay,
   weekday,
@@ -78,24 +79,26 @@ export function Reflection({ uid, date }: { uid: string; date: string }) {
             write(new FormData(e.currentTarget));
           }}
         >
-          <label>
-            What got in the way?
-            <select required name="reason" defaultValue={saved.reason}>
-              <option value="">Choose a reason</option>
-              {reasons.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Note (optional)
-            <textarea
-              rows={3}
-              name="note"
-              maxLength={500}
-              defaultValue={saved.note}
-            />
-          </label>
+          <label htmlFor={"reflect-reason-" + date}>What got in the way?</label>
+          <select
+            id={"reflect-reason-" + date}
+            required
+            name="reason"
+            defaultValue={saved.reason}
+          >
+            <option value="">Choose a reason</option>
+            {reasons.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+          <label htmlFor={"reflect-note-" + date}>Note (optional)</label>
+          <textarea
+            id={"reflect-note-" + date}
+            rows={3}
+            name="note"
+            maxLength={500}
+            defaultValue={saved.note}
+          />
           <button className="button" disabled={busy}>
             Save reflection
           </button>
@@ -189,7 +192,28 @@ function WeekData({
     return (
       <button onClick={() => location.reload()}>Retry weekly review</button>
     );
-  if (!days || !tasks) return <p>Loading weekly totals…</p>;
+  if (!days || !tasks)
+    return (
+      <>
+        <p className="visually-hidden" role="status">
+          Loading weekly totals…
+        </p>
+        <div className="skeleton" aria-busy="true" aria-hidden="true" inert>
+          <div className="scores">
+            <article className="score">
+              <strong>You</strong>
+              <h2>Loading weekly summary</h2>
+              <p>Loading daily counts and streak</p>
+            </article>
+            <article className="score">
+              <strong>Partner</strong>
+              <h2>Loading weekly summary</h2>
+              <p>Loading daily counts and streak</p>
+            </article>
+          </div>
+        </div>
+      </>
+    );
   const summary = people.map(({ uid, zone }) => {
     const history: ResultDayMap = {};
     for (const [id, d] of Object.entries(days))
@@ -369,6 +393,7 @@ export function DeleteAccount({
         headers: { Authorization: "Bearer " + (await user.getIdToken()) },
       });
       if (!res.ok) throw Error();
+      await clearAccountQueue(user.uid).catch(() => {});
       await signOut(firebaseClient().auth);
       location.replace("/");
     })();

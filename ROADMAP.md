@@ -39,7 +39,8 @@ Build in order. Check off work only after verification. Each phase includes manu
 - **Pass** — Weekly weighting, zero denominators, multiple rest days and streaks follow the PRD. Cleanup succeeds after an interrupted retry.
 
 ## Phase 6 — Installation and release
-- [ ] F15, F28. Implement manifest, icons, service worker, offline queue, conflict review, S8–S10 and accessibility checks. Repeat security and integration tests across all phases.
+- [x] F15, F28. Implement manifest, icons, service worker, offline queue, conflict review, S8–S10, Firestore indexes and accessibility checks. Repeat security and integration tests across all phases.
+- [ ] Verify live installation, offline reconnect and deploy tested rules and indexes.
 - **Manual** — Review privacy and terms, recheck product name before public launch, install on a phone, test offline and reconnect, check 360px and 1440px layouts and deploy tested rules and indexes.
 - **Pass** — Standalone launch works on a supported device. Stale writes cannot overwrite closed days. Verify sign-out cleanup, keyboard use, measured load time and live partner latency.
 

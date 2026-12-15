@@ -2,7 +2,9 @@
 import { Contact, Nudges } from "./support";
 import { Week, Preferences, DeleteAccount } from "./review";
 import Planner, { Backlog, PartnerDrafts } from "./planner";
-import { useState, useEffect } from "react";
+import { InstallHelp } from "./pwa";
+import { clearAccountQueue } from "../lib/offline-queue";
+import { useState, useEffect, useRef } from "react";
 import {
   onAuthStateChanged,
   signOut,
@@ -56,6 +58,7 @@ export function AccountLink() {
       <button
         className="button dark"
         onClick={async () => {
+          await clearAccountQueue(user.uid).catch(() => {});
           await signOut(firebaseClient().auth);
           location.replace("/");
         }}
@@ -80,6 +83,25 @@ export default function Account() {
   } | null>(null);
   const [error, report] = useState("");
   const [busy, lock] = useState(false);
+  const [morePath, setMorePath] = useState<string | null>(null);
+  const moreOpen = morePath === path;
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMorePath(null);
+    };
+    const onPointer = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node))
+        setMorePath(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointer);
+    };
+  }, [moreOpen]);
   useEffect(() => {
     let live = true,
       stopProfile = () => {},
@@ -119,6 +141,7 @@ export default function Account() {
             (snap) => {
               if (snap.get("deleting") || !snap.exists()) {
                 stopPair();
+                clearAccountQueue(user.uid).catch(() => {});
                 pause(user);
                 return;
               }
@@ -130,6 +153,7 @@ export default function Account() {
               set(null);
               const id = snap.data()?.pairId;
               if (!id) {
+                clearAccountQueue(user.uid).catch(() => {});
                 if (path != "/pair") {
                   if (generation > 1) location.replace("/pair" + suffix);
                   else router.replace("/pair" + suffix);
@@ -167,6 +191,7 @@ export default function Account() {
                       return;
                     }
                     if (!latest.pairId) {
+                      clearAccountQueue(user.uid).catch(() => {});
                       if (path === "/pair") set({ user, pair: null });
                       else location.replace("/pair");
                     } else if (latest.pairId !== id) location.replace("/today");
@@ -205,8 +230,16 @@ export default function Account() {
     );
   if (!session)
     return (
-      <section className="notice" role="status">
-        {error || "Loading your account…"}
+      <section className="notice">
+        <p role="status">
+          {error || "Loading your account…"}
+        </p>
+        {!error && (
+          <div className="skeleton" aria-busy="true" aria-hidden="true" inert>
+            <h2>Loading account</h2>
+            <p>Checking session and pair membership</p>
+          </div>
+        )}
         {error && (
           <button className="button" onClick={() => location.reload()}>
             Retry
@@ -218,7 +251,7 @@ export default function Account() {
   if (!user)
     return (
       <section className="notice">
-        <h2>Welcome to Planly</h2>
+        <h1>Welcome to Planly</h1>
         <p>Sign in to connect with your study partner.</p>
         <button
           className="button"
@@ -252,16 +285,45 @@ export default function Account() {
         <nav className="appnav" aria-label="Planly">
           {["Today", "Partner", "Backlog", "Week", "Settings"].map((name) => {
             const href = "/" + name.toLowerCase();
+            const mobileSecondary = name === "Week" || name === "Settings";
             return (
               <Link
                 key={href}
                 href={href}
+                className={mobileSecondary ? "desktopOnly" : undefined}
                 aria-current={path === href ? "page" : undefined}
               >
                 {name}
               </Link>
             );
           })}
+          <div className="mobileMore" ref={moreRef}>
+            {moreOpen && (
+              <div id="mobile-more-menu" className="moreMenu">
+                <Link
+                  href="/week"
+                  aria-current={path === "/week" ? "page" : undefined}
+                >
+                  Week
+                </Link>
+                <Link
+                  href="/settings"
+                  aria-current={path === "/settings" ? "page" : undefined}
+                >
+                  Settings
+                </Link>
+              </div>
+            )}
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls="mobile-more-menu"
+              data-active={path === "/week" || path === "/settings"}
+              onClick={() => setMorePath(moreOpen ? null : path)}
+            >
+              More
+            </button>
+          </div>
         </nav>
         {path === "/week" ? (
           <Week
@@ -284,6 +346,7 @@ export default function Account() {
             <h1>Settings</h1>
             <Preferences uid={user.uid} />
             <Contact uid={user.uid} pairId={pair.id} />
+            <InstallHelp />
             <Pairing pair={pair} user={user} settings />
             <DeleteAccount user={user} />
           </section>
@@ -322,6 +385,7 @@ export default function Account() {
       <details className="account">
         <summary>Account settings</summary>
         <Preferences uid={user.uid} />
+        <InstallHelp />
         <DeleteAccount user={user} />
       </details>
     </>
@@ -351,11 +415,18 @@ function Pairing({
     return () => clearTimeout(timer);
   }, [expiry]);
   async function run(action: string, body: object = {}) {
+    if (!navigator.onLine) {
+      say("Reconnect to update your pairing.");
+      return;
+    }
     lock(true);
     say("");
     try {
       await post(user, action, body);
-      if (action === "leave") location.replace("/pair");
+      if (action === "leave") {
+        await clearAccountQueue(user.uid).catch(() => {});
+        location.replace("/pair");
+      }
     } catch (e) {
       say(e instanceof Error ? e.message : "Please retry.");
     } finally {

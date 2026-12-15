@@ -148,6 +148,97 @@ mark {
   margin: 72px auto;
   max-width: 520px;
 }
+.notice h1 {
+  font-size: clamp(32px, 5vw, 44px);
+  margin: 0 0 16px;
+}
+.plannerTitle {
+  font-size: clamp(32px, 5vw, 52px);
+  margin: 8px 0 0;
+}
+.offlineBanner {
+  margin: 12px 0 20px;
+  background: var(--sky);
+}
+.queuePanel {
+  margin-bottom: 24px;
+}
+.queuePanel h2 {
+  margin-bottom: 12px;
+}
+.queuePanel .draft {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+.skip-link:focus {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 50;
+  background: var(--accent);
+  color: var(--ink);
+  border: var(--edge);
+  box-shadow: 3px 3px var(--ink);
+  padding: 10px 16px;
+  font: 500 14px var(--label), system-ui;
+}
+.mobileMore {
+  display: none;
+}
+.desktopOnly {
+  display: inline-flex;
+}
+.skeleton[aria-busy="true"] {
+  --skeleton-tone: color-mix(in oklab, var(--ink) 12%, var(--surface));
+  --skeleton-highlight: color-mix(in oklab, var(--ink) 4%, var(--surface));
+}
+.skeleton[aria-busy="true"] :is(h2, h3, p, span) {
+  color: transparent;
+  user-select: none;
+  background-color: var(--skeleton-tone);
+  border-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes skeleton-sweep {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  .skeleton[aria-busy="true"] :is(h2, h3, p, span) {
+    background-image: linear-gradient(
+      110deg,
+      transparent 25%,
+      var(--skeleton-highlight) 50%,
+      transparent 75%
+    );
+    background-size: 200% 100%;
+    background-attachment: fixed;
+    animation: skeleton-sweep 1.8s linear infinite;
+  }
+}
+@media (forced-colors: active) {
+  .skeleton[aria-busy="true"] {
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+  }
+  .skeleton[aria-busy="true"] :is(h2, h3, p, span) {
+    forced-color-adjust: none;
+  }
+}
 .notice p {
   margin-top: 16px;
 }
@@ -308,6 +399,7 @@ li p {
 button {
   cursor: pointer;
   min-height: 44px;
+  min-width: 44px;
 }
 button:disabled {
   cursor: wait;
@@ -629,6 +721,42 @@ button:disabled {
   body:has(.appnav) {
     padding-bottom: 86px;
   }
+  .desktopOnly {
+    display: none;
+  }
+  .mobileMore {
+    display: inline-flex;
+    position: relative;
+  }
+  .mobileMore > button {
+    padding: 8px 12px;
+    border: 2px solid transparent;
+    font:
+      500 14px var(--label),
+      system-ui;
+  }
+  .mobileMore > button[data-active="true"] {
+    background: var(--accent);
+    border: var(--edge);
+    box-shadow: 2px 2px var(--ink);
+  }
+  .moreMenu {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    min-width: 160px;
+    background: white;
+    border: var(--edge);
+    box-shadow: 4px 4px var(--ink);
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    z-index: 20;
+  }
+  .moreMenu a {
+    width: 100%;
+    padding: 8px 12px;
+  }
   .appnav {
     position: fixed;
     bottom: 0;
@@ -638,12 +766,13 @@ button:disabled {
     border-top: var(--edge);
     margin: 0;
     z-index: 10;
-    gap: 0;
-    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
-    font-size: clamp(12px, 3.6vw, 15px);
+    justify-content: space-around;
+    gap: 4px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    font-size: 14px;
   }
   .appnav a {
-    padding: 6px 2vw;
+    padding: 8px 12px;
   }
   .account {
     margin: 28px auto;
@@ -724,10 +853,6 @@ body > .firebase-emulator-warning {
   margin-top: 24px;
 }
 @media (max-width: 767px) {
-  .appnav a {
-    padding: 6px 1.35vw;
-    font-size: clamp(11px, 3.25vw, 15px);
-  }
   .weekrow > *,
   .weekgrid > b {
     font-size: 14px;
