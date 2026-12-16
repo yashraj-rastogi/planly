@@ -58,7 +58,7 @@ export async function POST(
         if(pilot){
           const plan=db.collection(workspace).doc(uid);
           const snap=await tx.get(plan);
-          if(profile?.pairId && snap.get("sourcePair")!==profile.pairId)fail(409,"Finish staging import first.");
+          if(profile?.pairId && (snap.get("sourcePair")!==profile.pairId || !snap.get("complete")))fail(409,"Finish staging import first.");
           if(!snap.exists)tx.create(plan,{ownerId:uid,createdAt:now});
         }
         if (!profile) {
