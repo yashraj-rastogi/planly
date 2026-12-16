@@ -9,7 +9,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:v2": "node --test v2.test.mjs",
     "test": "npm run test:v2 && firebase emulators:exec --project demo-planlyyy --only auth,firestore \"node --test dates.test.mjs offline-queue.test.mjs firestore.rules.test.ts\"",
-    "emulators": "firebase emulators:start --project demo-planlyyy"
+    "emulators": "firebase emulators:start --project demo-planlyyy",
+    "test:pilot": "firebase emulators:exec --project demo-planlyyy --only auth,firestore \"node --test --test-concurrency=1 migration.test.mjs circle.test.mjs\""
   },
   "dependencies": {
     "@fontsource/eczar": "^5.3.1",
