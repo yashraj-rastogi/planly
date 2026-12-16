@@ -55,6 +55,7 @@ export async function POST(request: Request) {
         await batch.commit();
       }
     }
+    await db.recursiveDelete(db.collection("plans").doc(uid));
     await erasePhotos(db, uid);
     await purge(db.collection("invites").where("createdBy", "==", uid));
     const archived = await db

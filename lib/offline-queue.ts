@@ -35,7 +35,7 @@ export interface QueueStorage {
   clearUser(uid?: string): Promise<void>;
 }
 
-const DB_NAME = "planlyyy-offline";
+const DB_NAME = process.env.NEXT_PUBLIC_PLANLY_V2==="on" ? "planlyyy-v2-"+process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID : "planlyyy-offline";
 const DB_VERSION = 1;
 const STORE = "queue";
 

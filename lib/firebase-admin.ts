@@ -10,6 +10,7 @@ export function firebaseAdmin() {
     /\\n/g,
     "\n",
   );
+  if (process.env.NEXT_PUBLIC_PLANLY_V2==="on" && (process.env.VERCEL_ENV==="production" || (projectId!=="demo-planlyyy" && (!projectId?.endsWith("-staging") || process.env.V2_STAGING_PROJECT!==projectId)))) throw Error("V2 requires isolated staging");
   const demo = projectId === "demo-planlyyy";
   if (!projectId || (!demo && projectId !== process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID))
     throw Error("Check Firebase project IDs");

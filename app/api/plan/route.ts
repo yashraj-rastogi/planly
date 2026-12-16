@@ -1,3 +1,4 @@
+import { pilot, workspace } from "../../../lib/v2/config";
 import { guard } from "../../../lib/guard";
 import { upload } from "../../../lib/proofs";
 import { sweep } from "../../../lib/sweep";
@@ -75,7 +76,8 @@ export async function POST(req: Request) {
       action === "proof" ? "photo" : "write",
     );
     if (blocked) return blocked;
-    const pair = db.collection("pairs").doc(pairId),
+    if(pilot && pairId!==uid)fail(403,"Private plan.");
+    const pair = db.collection(workspace).doc(pairId),
       me = db.collection("users").doc(uid);
     const tasks = pair.collection("tasks"),
       titles = pair.collection("taskTitles"),
@@ -94,7 +96,7 @@ export async function POST(req: Request) {
     if (action === "sweep") {
       const member = await pair.get();
       if (
-        member.get("state") !== "active" ||
+        pilot ? member.get("ownerId")!==uid : member.get("state") !== "active" ||
         !member.get("memberIds")?.includes(uid)
       )
         fail(403, "Pair unavailable.");
@@ -104,7 +106,7 @@ export async function POST(req: Request) {
     const result = await db.runTransaction(async (tx) => {
       const [membership, profile, prior] = await tx.getAll(pair, me, receipt);
       if (
-        membership.get("state") !== "active" ||
+        pilot ? membership.get("ownerId")!==uid || !profile.exists || profile.get("deleting") : membership.get("state") !== "active" ||
         !membership.get("memberIds")?.includes(uid) ||
         profile.get("pairId") !== pairId
       )

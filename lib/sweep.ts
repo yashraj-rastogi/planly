@@ -1,3 +1,4 @@
+import { pilot, workspace } from "./v2/config";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { localDay } from "./dates";
 
@@ -5,9 +6,9 @@ import { localDay } from "./dates";
 // Finalization and backlog creation succeed together, even across two devices.
 export async function sweep(db: Firestore, uid: string, pairId: string) {
   const me = db.collection("users").doc(uid),
-    pair = db.collection("pairs").doc(pairId);
+    pair = db.collection(workspace).doc(pairId);
   const profile = await me.get();
-  if (profile.get("pairId") !== pairId) return;
+  if (pilot ? uid!==pairId || !profile.exists || profile.get("deleting") : profile.get("pairId") !== pairId) return;
   const today = localDay(profile.get("timezone"));
   const open = await pair
     .collection("days")
@@ -20,9 +21,9 @@ export async function sweep(db: Firestore, uid: string, pairId: string) {
     await db.runTransaction(async (tx) => {
       const [owner, membership, day] = await tx.getAll(me, pair, record.ref);
       if (
-        owner.get("pairId") !== pairId ||
+        (pilot ? uid!==pairId || !owner.exists || owner.get("deleting") || membership.get("ownerId")!==uid : owner.get("pairId") !== pairId ||
         membership.get("state") !== "active" ||
-        !membership.get("memberIds").includes(uid) ||
+        !membership.get("memberIds").includes(uid)) ||
         !day.exists ||
         day.get("finalized")
       )
