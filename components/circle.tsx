@@ -87,7 +87,7 @@ export default function Circle({
   >([]);
   const [response, showResponse] = useState<Answer | null>();
   const [summary, showSummary] = useState<ReturnType<typeof totals>>();
-  type StudyReport = { enrolled: number; metrics: { label: string; count: number; total: number }[] };
+  type StudyReport = { median: number | null; enrolled: number; metrics: { label: string; count: number; total: number }[] };
   const [study, showStudy] = useState<StudyReport>();
   const [tab, select] = useState("Circle");
   const refresh = useCallback(async () => {
@@ -304,7 +304,7 @@ export default function Circle({
               )}
               <article>
                 <h2>Optional activity study</h2>
-                <p>From enrollment, we record your starting mode, whether you create a task within 24 hours and whether you return on day 7. No task text. Moderators see totals. Leaving erases your study data and keeps your check-in.</p>
+                <p>From enrollment, we record your starting mode, whether you create a task within 24 hours and whether you return on day 7. We also count requests sent and accepted by channel and time to your first match. No task text or messages. Moderators see totals. Leaving erases your study data and keeps your check-in.</p>
                 <button onClick={() => run("study", { enable: !state.enrolled })}>
                   {state.enrolled ? "Leave study and erase data" : "Join activity study"}
                 </button>
@@ -313,10 +313,11 @@ export default function Circle({
                 <h2>Activity study</h2>
                 <button onClick={() => run("studyTotals")}>Load study results</button>
                 {study && <>
-                  <p>{study.enrolled} enrolled. Only completed observation windows count.</p>
+                  <p>{study.enrolled} enrolled. Return and task rates use completed windows. Request totals include pending requests.</p>
+                  <p>Median time from Solo enrollment to first match · {study.median === null ? "No matches yet" : Math.round(study.median * 60) + " min"}</p>
                   {study.metrics.map(m => <div key={m.label}>
                     <strong>{m.label}</strong>
-                    <p>{m.total ? m.count + " of " + m.total + " · " + Math.round(100 * m.count / m.total) + "%" : "No eligible participants yet"}</p>
+                    <p>{m.total ? m.count + " of " + m.total + " · " + Math.round(100 * m.count / m.total) + "%" : "No eligible data yet"}</p>
                   </div>)}
                 </>}
               </article>}

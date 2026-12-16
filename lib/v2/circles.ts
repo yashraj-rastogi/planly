@@ -144,7 +144,9 @@ export async function propose(
   const day = Math.floor(now / (24 * hour));
   const count = me.requestDay === day ? me.requestCount : 0;
   requireThat(count < 5, "Daily limit reached.");
+  const sentField = ticket ? "inviteSent" : "discoverSent";
   tx.update(db.doc("users/" + uid), {
+    ...(me.pilotStudy ? { ["pilotStudy." + sentField]: (me.pilotStudy[sentField] ?? 0) + 1 } : {}),
     requestDay: day,
     requestCount: count + 1,
   });
@@ -162,6 +164,7 @@ export async function propose(
     nonce: randomBytes(12).toString("hex"),
     expires: now + 72 * hour,
     publicMatch: !ticket,
+    studyStart: me.pilotStudy?.start ?? null,
   });
   if (ticket) tx.delete(ticket.ref);
 }
@@ -238,12 +241,20 @@ export async function respond(
     ids,
     joined: Object.fromEntries(ids.map((x) => [x, prior?.joined[x] ?? now])),
   });
-  for (const user of users)
+  for (const user of users) {
+    const study = user.get("pilotStudy");
+    const field = r.publicMatch ? "discoverAccepted" : "inviteAccepted";
+    const conversion = user.id === r.sender && study && study.start === r.studyStart;
     tx.update(user.ref, {
+      ...(conversion ? { ["pilotStudy." + field]: (study[field] ?? 0) + 1 } : {}),
+      ...(study?.solo && study.firstMatchHours === undefined
+        ? { "pilotStudy.firstMatchHours": Math.max(0, now - study.start) / hour }
+        : {}),
       circle: circle.id,
       epoch: (user.get("epoch") ?? 0) + 1,
       listing: null,
       invite: null,
     });
+  }
   tx.delete(ref);
 }

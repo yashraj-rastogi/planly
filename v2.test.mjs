@@ -83,5 +83,14 @@ test("activity study excludes partial windows and separates Solo starters", () =
   assert.equal(studyWindow(0, 8 * day).seventh, false);
   const report = summarize([{start: 0, task: true, solo: true, returned: true},
     {start: 0}, {start: day}, {start: day * 8}], day * 8);
-  assert.deepEqual(report.map(m => [m.count,m.total]), [[1,3],[1,2],[1,1]]);
+  assert.deepEqual(report.slice(-3).map(m => [m.count,m.total]), [[1,3],[1,2],[1,1]]);
+});
+
+import {medianMatchHours} from "./lib/v2/study.ts";
+test("request conversion separates channels and excludes unmatched users from the median", () => {
+  const rows = [{start:0,inviteSent:2,inviteAccepted:1,firstMatchHours:6},
+    {start:0,discoverSent:1,firstMatchHours:2},{start:0}];
+  assert.deepEqual(summarize(rows,0).slice(0,2).map(r=>[r.count,r.total]),[[1,2],[0,1]]);
+  assert.equal(medianMatchHours(rows),4);
+  assert.equal(medianMatchHours([]),null);
 });

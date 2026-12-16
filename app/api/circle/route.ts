@@ -1,4 +1,4 @@
-import { summarize, type Study } from "../../../lib/v2/study";
+import { medianMatchHours, summarize, type Study } from "../../../lib/v2/study";
 import { answer, totals, type Answer } from "../../../lib/v2/feedback";
 import { randomBytes } from "node:crypto";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
           .where("pilotStudy.start", ">", 0).select("pilotStudy").limit(201));
         requireThat(snapshot.size <= 200, "Pilot exceeded 200 participants.");
         const rows = snapshot.docs.map(d => d.get("pilotStudy") as Study);
-        return { enrolled: rows.length, metrics: summarize(rows, Date.now()) };
+        return { median: medianMatchHours(rows), enrolled: rows.length, metrics: summarize(rows, Date.now()) };
       }
       const feedback = db.collection("pilotFeedback").doc(uid);
       if (action === "feedbackRead")
