@@ -1,4 +1,5 @@
 "use client";
+import { pilot, workspace } from "../lib/v2/config";
 import { Reflection } from "./review";
 import { Nudges, Reaction } from "./support";
 import Link from "next/link";
@@ -27,7 +28,7 @@ import {
 } from "../lib/offline-queue";
 
 type Props = {
-  partner: { uid: string; zone: string; name: string };
+  partner?: { uid: string; zone: string; name: string };
   user: User;
   pairId: string;
   zone: string;
@@ -71,7 +72,7 @@ const blank = {
   title: "",
   category: "",
   priority: "medium",
-  titleVisible: true,
+  titleVisible: !pilot,
 };
 let recent: { key: string; at: number; work: Promise<unknown> } | undefined;
 function send(
@@ -197,7 +198,7 @@ export default function Planner(props: Props) {
           <span className="eyebrow">{readable(date)}</span>
           <h1 className="plannerTitle">{next ? "Tomorrow" : "Today"}</h1>
         </div>
-        <Link href="/partner">My partner ↗</Link>
+        <Link href="/partner">{pilot?"My circle ↗":"My partner ↗"}</Link>
       </div>
       {!online && (
         <div className="panel offlineBanner" role="status">
@@ -274,7 +275,7 @@ function Daily({
     pairId,
     "reactions",
     "kind",
-    savedTasks?.map((t) => t.id) ?? [],
+    pilot?[]:savedTasks?.map((t) => t.id) ?? [],
   );
   const [proofs, links] = useState<Record<string, string>>({});
   const [titles, privateList] = useState<Record<string, string>>({});
@@ -321,6 +322,7 @@ function Daily({
             sendWithStatus(user, {
               action: entry.action,
               ...entry.payload,
+              ...(pilot && "titleVisible" in entry.payload ? {titleVisible:false}:{}),
               date: entry.date,
               pairId: entry.pairId,
               requestId: entry.requestId,
@@ -364,7 +366,7 @@ function Daily({
   }, [uid, pairId, flushQueue, online]);
   useEffect(() => {
     const { db } = firebaseClient();
-    const pair = doc(db, "pairs", pairId),
+    const pair = doc(db, workspace, pairId),
       me = doc(db, "users", uid);
     function failure() {
       say("Unable to sync. Check your connection and retry.");
@@ -747,9 +749,9 @@ function Daily({
         <>
           <div className="scores">
             <Score name="You" day={day} items={tasks} date={date} zone={zone} />
-            <PartnerDrafts compact pairId={pairId} {...partner} />
+            {partner && <PartnerDrafts compact pairId={pairId} {...partner} />}
           </div>
-          <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />
+          {partner && <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />}
           {preview?.action === "add" && (
             <article className="draft" role="status">
               {String(preview.data.title)} · Saving…
@@ -888,12 +890,12 @@ function Daily({
                         }
                       />
                     )}
-                    <Reaction
+                    {!pilot && <Reaction
                       kind={reactions.values[t.id] ?? ""}
                       failed={reactions.failed}
                       pairId={pairId}
                       taskId={t.id}
-                    />
+                    />}
                     {today && t.status !== "dropped" && (
                       <button
                         className="tick"
@@ -1115,9 +1117,9 @@ function Daily({
                   fill({ ...form, titleVisible: e.target.checked })
                 }
               />
-              Show title to partner
+              {pilot?"Allow this title in my circle":"Show title to partner"}
             </label>
-            {!form.titleVisible && <p>Your partner still sees the category.</p>}
+            {!form.titleVisible && <p>{pilot?"Circle members can see the category on shared tasks.":"Your partner still sees the category."}</p>}
             {!target?.task && (
               <fieldset>
                 <legend>Repeat</legend>
@@ -1415,7 +1417,7 @@ function SharedDay({
   );
   const [failed, error] = useState(false);
   useEffect(() => {
-    const pair = doc(firebaseClient().db, "pairs", pairId);
+    const pair = doc(firebaseClient().db, workspace, pairId);
     const stop = onSnapshot(
       doc(pair, "days", uid + "_" + date),
       (s) => set((s.data() ?? {}) as Day),
@@ -1499,7 +1501,7 @@ function Originals({
       onSnapshot(
         doc(
           firebaseClient().db,
-          "pairs",
+          workspace,
           pairId,
           "commitments",
           uid + "_" + date,
@@ -1530,7 +1532,7 @@ function BacklogCount({ uid, pairId }: { uid: string; pairId: string }) {
     () =>
       onSnapshot(
         query(
-          collection(firebaseClient().db, "pairs", pairId, "backlog"),
+          collection(firebaseClient().db, workspace, pairId, "backlog"),
           where("ownerId", "==", uid),
           where("state", "==", "open"),
         ),
@@ -1570,7 +1572,7 @@ function Recovery({
   const online = useOnline();
   const uid = user.uid;
   useEffect(() => {
-    const pair = doc(firebaseClient().db, "pairs", pairId);
+    const pair = doc(firebaseClient().db, workspace, pairId);
     const stop = onSnapshot(
       query(
         collection(pair, "backlog"),
@@ -1954,7 +1956,7 @@ function ProofForm({
         defaultValue={savedScore ?? ""}
       />
       <p>
-        {titleVisible
+        {pilot?"Photos stay private. Scores on shared tasks are visible.":titleVisible
           ? "Your partner can see both the photo and score."
           : "Only the score is shared while the title is hidden."}{" "}
         Photos expire 48 hours after upload.

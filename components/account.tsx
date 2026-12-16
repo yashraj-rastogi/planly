@@ -1,4 +1,5 @@
 "use client";
+import {pilot} from "../lib/v2/config";
 import dynamic from "next/dynamic";
 import { InstallHelp } from "./pwa";
 import { clearAccountQueue } from "../lib/offline-queue";
@@ -107,6 +108,7 @@ export default function Account() {
   const [pending, pause] = useState<User | null>(null);
   const [session, set] = useState<{
     user: User | null;
+    personal?:{zone:string;since:number;circle:string};
     pair: Pair | null;
   } | null>(null);
   const [error, report] = useState("");
@@ -178,6 +180,10 @@ export default function Account() {
                 pause(user);
                 return;
               }
+              if(pilot){
+                set({user,pair:null,personal:{zone:snap.get("timezone"),since:snap.get("createdAt")?.toMillis()??Date.now(),circle:snap.get("circle")||""}});
+                return;
+              }
               if (previous === snap.get("pairId") && previous !== undefined)
                 return;
               previous = snap.get("pairId");
@@ -244,7 +250,7 @@ export default function Account() {
     ? path
     : !session.user
       ? "/login"
-      : !session.pair
+      : pilot ? path==="/login"?"/today":path : !session.pair
         ? "/pair"
         : session.pair.state === "waiting"
           ? path === "/partner"
@@ -291,7 +297,7 @@ export default function Account() {
     return (
       <section className="notice">
         <h1>Welcome to planlyyy</h1>
-        <p>Sign in to connect with your study partner.</p>
+        <p>{pilot?"Start with your own plan. You can invite someone later.":"Sign in to connect with your study partner."}</p>
         <button
           className="button"
           disabled={busy}
@@ -317,6 +323,20 @@ export default function Account() {
         <Link href="/">← Back to planlyyy</Link>
       </section>
     );
+  if(pilot && session.personal){
+    const {zone,since,circle}=session.personal;
+    const props={user,zone,pairId:user.uid};
+    return <div key={user.uid}>
+      <nav className="appnav flex-wrap" aria-label="Personal planner">
+        {["today","partner","backlog","week","settings"].map(route=><Link key={route} href={"/"+route} aria-current={path==="/"+route?"page":undefined}>{route==="partner"?"Circle":route[0].toUpperCase()+route.slice(1)}</Link>)}
+      </nav>
+      {path==="/week"?<Week pairId={user.uid} pairedAt={since} people={[{uid:user.uid,name:"You",zone}]}/>:
+       path==="/backlog"?<Backlog {...props}/>:
+       path==="/settings"?<section className="account"><h1>Settings</h1><Preferences uid={user.uid}/><InstallHelp/><DeleteAccount user={user}/></section>:
+       path==="/pair"||path==="/partner"?<section className="account">Your personal plan is ready.</section>:
+       <>{!circle&&<aside className="panel"><strong>Solo</strong> · Start with one task. Your plan stays yours when you join or leave a circle.</aside>}<Planner {...props}/></>}
+    </div>
+  }
   const partnerId = pair?.memberIds.find((id) => id !== user.uid);
   if (pair?.state === "active" && partnerId)
     return (
