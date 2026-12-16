@@ -1,9 +1,7 @@
+import { pageMeta } from "../../lib/site";
 import Notice from "../../components/notice";
 
-export const metadata = {
-  title: "Terms | planlyyy",
-  description: "Terms of use for planlyyy two-person study accountability.",
-};
+export const metadata = pageMeta("/terms");
 
 export default function Page() {
   return (

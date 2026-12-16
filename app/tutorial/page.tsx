@@ -1,10 +1,7 @@
+import { pageMeta } from "../../lib/site";
 import TutorialProvider from "../../components/tutorial/TutorialProvider";
 
-export const metadata = {
-  title: "How it works | planlyyy",
-  description:
-    "Play through planlyyy's interactive comic tutorial to practice pairing, private tasks, soft-lock commits, and live progress.",
-};
+export const metadata = pageMeta("/tutorial");
 
 export default function TutorialPage() {
   return (
