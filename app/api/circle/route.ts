@@ -1,3 +1,4 @@
+import { answer, totals, type Answer } from "../../../lib/v2/feedback";
 import { randomBytes } from "node:crypto";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
 import { guard } from "../../../lib/guard";
@@ -59,6 +60,26 @@ export async function POST(req: Request) {
       const ref = db.doc("users/" + uid);
       const me = (await tx.get(ref)).data();
       requireThat(me && !me.deleting);
+      const feedback = db.collection("pilotFeedback").doc(uid);
+      if (action === "feedbackRead")
+        return { response: (await tx.get(feedback)).data() ?? null };
+      if (action === "feedbackRemove") {
+        tx.delete(feedback);
+        return { response: null };
+      }
+      if (action === "feedbackSave") {
+        const circle = await loadCircle(db, tx, uid, me.circle);
+        const response = answer(data.outcome, data.barrier, circle?.ids.length ?? 1);
+        requireThat(response, "Choose an answer for both questions.");
+        tx.set(feedback, response);
+        return { response };
+      }
+      if (action === "feedbackTotals") {
+        requireThat(moderator, "Moderator access required.");
+        const snapshot = await tx.get(db.collection("pilotFeedback").limit(201));
+        requireThat(snapshot.size <= 200, "Pilot exceeded 200 responses. Expand reporting before reviewing totals.");
+        return totals(snapshot.docs.map(d => d.data() as Answer));
+      }
       if (action === "state") {
         const pending = await tx.get(
           db

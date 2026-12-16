@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     for(const name of ["blocks","reports"])for(const field of ["by","target"])await purge(db.collection(name).where(field,"==",uid));
     await purge(db.collection("requests").where("members","array-contains",uid));
     await purge(db.collection("circleCodes").where("uid","==",uid));
+    await db.collection("pilotFeedback").doc(uid).delete();
     await db.recursiveDelete(db.collection("plans").doc(uid));
     await erasePhotos(db, uid);
     await purge(db.collection("invites").where("createdBy", "==", uid));

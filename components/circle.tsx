@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { User } from "firebase/auth";
 import { apiFetch } from "../lib/auth-client";
 import { interests, modes, times } from "../lib/v2/config";
+import { outcomes, barriers, type Answer, type totals } from "../lib/v2/feedback";
 import Link from "next/link";
 
 type Listing = {
@@ -83,6 +84,8 @@ export default function Circle({
   const [reports, queue] = useState<
     { id: string; target: string; reason: string; at: number }[]
   >([]);
+  const [response, showResponse] = useState<Answer | null>();
+  const [summary, showSummary] = useState<ReturnType<typeof totals>>();
   const [tab, select] = useState("Circle");
   const refresh = useCallback(async () => {
     try {
@@ -120,6 +123,19 @@ export default function Circle({
     lock(true);
     say("");
     try {
+      if (action === "feedbackTotals") {
+        showSummary(undefined);
+        showSummary(await call<ReturnType<typeof totals>>(user, action));
+        return;
+      }
+      if (["feedbackRead", "feedbackSave", "feedbackRemove"].includes(action)) {
+        const result = await call<{ response: Answer | null }>(user, action, data);
+        showResponse(result.response);
+        showSummary(undefined);
+        if (action !== "feedbackRead")
+          say(result.response ? "Thank you. Your check-in is saved." : "Check-in removed.");
+        return;
+      }
       if (action === "reports" || action === "resolve") {
         if (action === "resolve") await call(user, action, data);
         queue(
@@ -208,13 +224,20 @@ export default function Circle({
           "Profile",
           ...(state?.discovery ? ["Discover"] : []),
           "Requests",
+          "Feedback",
           ...(state?.moderator ? ["Review"] : []),
         ].map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}
             onClick={() => {
+              if (busy) return;
               select(t);
+              if (t === "Feedback") {
+                showResponse(undefined);
+                showSummary(undefined);
+                void run("feedbackRead");
+              }
               say("");
               list(undefined);
             }}
@@ -241,6 +264,54 @@ export default function Circle({
         <fieldset disabled={busy}>
           {state.suspended && (
             <p>Account restricted. Contact support for review.</p>
+          )}
+          {tab === "Feedback" && (
+            <>
+              <h2>How did this week go?</h2>
+              <p>Optional pilot check-in. We save one response linked to your account, including your current mode. Moderators see totals. Your circle cannot see your answers.</p>
+              {response === undefined ? (
+                <button onClick={() => run("feedbackRead")}>{busy ? "Loading…" : "Retry check-in"}</button>
+              ) : (
+                <form key={JSON.stringify(response)} onSubmit={e => {
+                  e.preventDefault();
+                  void run("feedbackSave", fields(e.currentTarget));
+                }}>
+                  <label>Did Planlyyy help you follow through on your plans?
+                    <select name="outcome" required defaultValue={response?.outcome ?? ""}>
+                      <option value="" disabled>Choose an answer</option>
+                      {outcomes.map(o => <option key={o}>{o}</option>)}
+                    </select>
+                  </label>
+                  <label>What got in the way most?
+                    <select name="barrier" required defaultValue={response?.barrier ?? ""}>
+                      <option value="" disabled>Choose an answer</option>
+                      {barriers.map(o => <option key={o}>{o}</option>)}
+                    </select>
+                  </label>
+                  <button className="button" type="submit">{response ? "Update check-in" : "Save check-in"}</button>
+                  {response && <button type="button" onClick={() => run("feedbackRemove")}>Remove my check-in</button>}
+                </form>
+              )}
+              {state.moderator && (
+                <article>
+                  <h2>Pilot results</h2>
+                  <button onClick={() => run("feedbackTotals")}>Load current totals</button>
+                  {summary && <>
+                    <p>{summary.responses} responses · Latest answer per account</p>
+                    {(["outcomes", "barriers", "modes"] as const).map(group => (
+                      <div key={group}>
+                        <h3>{{ outcomes: "Helped follow through", barriers: "Biggest obstacle", modes: "Mode at check-in" }[group]}</h3>
+                        {summary[group].map(row => (
+                          <div key={row.label} className="flex justify-between gap-3">
+                            <span>{row.label}</span><strong>{row.count}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </>}
+                </article>
+              )}
+            </>
           )}
           {tab === "Circle" && (
             <>

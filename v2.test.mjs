@@ -59,3 +59,16 @@ test("broken references, lost titles and mismatched scores need review",()=>{
  assert.ok(inventory(owner,[...rows,row("backlog","lost")]).issues.includes("broken-backlog"));
  assert.ok(inventory(owner,rows.map(r=>r.collection==="tasks"?row("tasks","t",{status:"missed"}):r)).issues.includes("score-mismatch"));
 });
+
+import {answer, totals} from "./lib/v2/feedback.ts";
+
+test("pilot check-ins validate choices and count each submitted mode", () => {
+  assert.equal(answer("Other", "Waiting for a reply", 1), null);
+  assert.equal(answer("Yes", ["Something else"], 2), null);
+  const rows = [1,2,3,5].map(size => answer("Partly", "Different schedules", size));
+  const summary = totals(rows);
+  assert.deepEqual(summary.modes.map(r => r.count), [1,1,2]);
+  assert.equal(summary.outcomes.find(r => r.label === "Partly").count, 4);
+  assert.equal(summary.barriers.find(r => r.label === "Different schedules").count, 4);
+  assert.equal(totals([]).responses, 0);
+});
