@@ -1,10 +1,23 @@
+import Link from "next/link";
+import { origin, pageMeta, pages } from "../lib/site";
+export const metadata = pageMeta("/");
+const structured = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", name: "planlyyy", url: origin },
+    { "@type": "WebApplication", name: "planlyyy", url: origin,
+      description: pages["/"][1], applicationCategory: "EducationalApplication",
+      operatingSystem: "Web browser", offers: { "@type": "Offer", price: "0", priceCurrency: "INR" } },
+  ],
+};
 import Sample from "../components/sample";
 export default function Home() {
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured) }} />
       <div className="hero grid items-center">
         <div>
-          <div className="eyebrow">Study planner for two</div>
+          <div className="eyebrow">Free study accountability app for two</div>
           <h1>
             Study apart.
             <br />
@@ -13,8 +26,7 @@ export default function Home() {
             together.
           </h1>
           <p>
-            Make a daily plan with a friend. See what each of you finished, even
-            when you’re studying for different goals.
+            Stay consistent with someone who keeps you accountable.
           </p>
           <a className="button" href="#steps">
             How it works ↓
@@ -45,6 +57,14 @@ export default function Home() {
           </li>
         ))}
       </ol>
+      <section className="my-12 max-w-2xl space-y-4">
+        <h2 className="text-3xl">Can we study together on different schedules?</h2>
+        <p className="text-xl">Yes. With planlyyy, you each set your own daily goals and see what the other finished. You can practise coding in the morning while your friend revises for an exam at night. Review your week together without scheduling a video call.</p>
+        <div className="flex flex-wrap gap-5 underline">
+          <Link href="/study-accountability">Try a seven-day routine</Link>
+          <Link href="/faq">What can my partner see?</Link>
+        </div>
+      </section>
     </>
   );
 }

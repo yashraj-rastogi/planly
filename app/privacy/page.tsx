@@ -1,10 +1,7 @@
+import { pageMeta } from "../../lib/site";
 import Notice from "../../components/notice";
 
-export const metadata = {
-  title: "Privacy | planlyyy",
-  description:
-    "How planlyyy handles Google sign-in, shared partner data, private records and offline storage.",
-};
+export const metadata = pageMeta("/privacy");
 
 export default function Page() {
   return (

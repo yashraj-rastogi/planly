@@ -24,6 +24,7 @@ export const metadata: Metadata = {
   title: "planlyyy: study with a partner who sees your plan",
   description:
     "Commit to a daily plan and let a friend see whether you kept it.",
+  robots: { index: false, follow: false },
   icons: {
     icon: [
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
@@ -59,6 +60,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Link prefetch={false} href="/tutorial">
             How it works
           </Link>
+          <Link href="/study-accountability">Study guide</Link>
+          <Link href="/faq">FAQ</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
           <Diagnostics />
