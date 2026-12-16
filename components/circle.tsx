@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import type { User } from "firebase/auth";
 import { apiFetch } from "../lib/auth-client";
 import { interests, modes, times } from "../lib/v2/config";
@@ -90,10 +90,16 @@ export default function Circle({
   type StudyReport = { median: number | null; enrolled: number; metrics: { label: string; count: number; total: number }[] };
   const [study, showStudy] = useState<StudyReport>();
   const [tab, select] = useState("Circle");
+  const revision = useRef(0);
+  const lastRefresh = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++revision.current;
+    lastRefresh.current = Date.now();
     try {
-      set(await call<State>(user, "state"));
+      const next = await call<State>(user, "state");
+      if (revision.current === request) set(next);
     } catch {
+      if (revision.current !== request) return;
       set(undefined);
       say("Can’t load your circle. Check your connection and refresh.");
     }
@@ -101,26 +107,31 @@ export default function Circle({
   useEffect(() => {
     let live = true;
     const update = () => {
-      if (live && !document.hidden) void refresh();
+      if (live && !document.hidden && navigator.onLine &&
+          Date.now() - lastRefresh.current > 15000) void refresh();
     };
-    const timer = setTimeout(update, 0);
-    const id = setInterval(update, 90000);
+    const timer = setTimeout(() => { if (tab === "Circle" || tab === "Requests") update(); }, 0);
+    const id = tab === "Circle" || tab === "Requests" ? setInterval(update, 90000) : undefined;
     const clear = () => {
+      revision.current++;
+      lastRefresh.current = 0;
       set(undefined);
       list(undefined);
     };
+    document.addEventListener("visibilitychange", update);
     window.addEventListener("offline", clear);
     window.addEventListener("online", update);
     window.addEventListener("focus", update);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", update);
       clearTimeout(timer);
       clearInterval(id);
       window.removeEventListener("offline", clear);
       window.removeEventListener("online", update);
       window.removeEventListener("focus", update);
     };
-  }, [refresh]);
+  }, [refresh, tab]);
   async function run(action: string, data: object = {}) {
     if (busy) return;
     lock(true);
@@ -228,7 +239,7 @@ export default function Circle({
         category, progress and score with current members. You control titles.
         Photos and reflections stay private.
       </p>
-      <div className="flex gap-2 flex-wrap my-5">
+      <div role="group" aria-label="Circle sections" className="circle-sections flex gap-2 flex-wrap my-5">
         {[
           "Circle",
           "Profile",
@@ -415,6 +426,7 @@ export default function Circle({
                   <button onClick={() => run("code")}>Create new code</button>{" "}
                   <button onClick={() => run("revoke")}>Cancel code</button>
                   {code && (
+                    <div>
                     <label>
                       Copy your invite code
                       <input
@@ -423,6 +435,15 @@ export default function Circle({
                         onFocus={(e) => e.target.select()}
                       />
                     </label>
+                    <button type="button" onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(code);
+                        say("Invite code copied.");
+                      } catch {
+                        say("Select the invite code and copy it manually.");
+                      }
+                    }}>Copy code</button>
+                    </div>
                   )}
                   {!circle && (
                     <form
