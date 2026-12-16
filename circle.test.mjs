@@ -16,6 +16,9 @@ test("v2 staging lifecycle", async (t) => {
     projectId: "demo-planlyyy",
     firestore: { rules: readFileSync("firestore.rules", "utf8") },
   });
+  const migrated = env.authenticatedContext("right").firestore();
+  await assertFails(migrated.doc("pairs/orig").get());
+  await assertFails(migrated.doc("pairs/orig/tasks/task").get());
   const server = spawn(
     process.execPath,
     [

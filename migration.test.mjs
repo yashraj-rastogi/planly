@@ -37,6 +37,7 @@ test("staging import preserves private data, scores and retries without overwrit
   const run = (...args) =>
     execFileSync(process.execPath, ["scripts/import-v2.mjs", ...args], {
       encoding: "utf8",
+      env: { ...process.env, FIREBASE_ADMIN_PROJECT_ID: "demo-planlyyy" },
     });
   run();
   assert.equal((await db.doc("plans/left").get()).exists, false);

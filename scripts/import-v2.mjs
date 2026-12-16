@@ -18,7 +18,7 @@ const db = getFirestore(initializeApp({ projectId }));
 const plans = [];
 const pairs = new Map();
 const hash = (x) =>
-  createHash("sha256").update(JSON.stringify(x)).digest("hex");
+  createHash("sha256").update(JSON.stringify(x, (_, value) => value && Object.getPrototypeOf(Object(value)) === Object.prototype ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value)).digest("hex");
 for (const profile of (await db.collection("users").get()).docs) {
   const uid = profile.id;
   if (

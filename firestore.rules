@@ -61,6 +61,7 @@ service cloud.firestore {
   function active(id) {
     let p = get(/databases/$(database)/documents/pairs/$(id)).data;
     return request.auth != null && p.state == "active" && request.auth.uid in p.memberIds
+      && !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("v2Imported",false)
       && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pairId == id;
   }
   match /users/{uid}/routines/{id} { allow read: if request.auth != null && request.auth.uid == uid; }
@@ -80,6 +81,7 @@ service cloud.firestore {
     allow get: if request.auth != null
       && resource.data.state in ['waiting','active']
       && request.auth.uid in resource.data.memberIds
+      && !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("v2Imported",false)
       && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pairId == pairId;
   }
  }
