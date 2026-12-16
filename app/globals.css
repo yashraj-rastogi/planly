@@ -1280,3 +1280,16 @@ body > .firebase-emulator-warning {
     padding: 8px 5px;
   }
 }
+
+.v2circle {max-width: 660px; margin: 3rem auto 7rem; font-size:1.12rem; overflow-wrap:anywhere}
+.v2circle h1 {font-size:clamp(40px,7vw,64px)}
+.v2circle h2 {font-size:1.65rem}
+.v2circle article {background:white; padding:clamp(16px,4vw,28px); border:var(--edge); box-shadow:4px 4px var(--ink);margin:1.3rem 5px 1.3rem 0}
+.v2circle :is(form,article) {display:grid; gap:14px;grid-template-columns:minmax(0,1fr)}
+.v2circle button {padding:8px 12px; border:var(--edge); font-size:1rem;min-height:42px}
+.v2circle button[aria-pressed=true],.v2circle button:hover {background:var(--accent);color:var(--ink)}
+.v2circle :is(input:not([type=checkbox]),textarea,select) {display:block;width:100%;height:auto;appearance:auto;padding:9px;background:var(--paper);border:var(--edge);font-size:1rem}
+.v2circle input[type=checkbox]{appearance:auto;height:18px;width:18px;vertical-align:middle}
+.v2circle input[type=checkbox]:after{display:none}
+.v2circle progress {accent-color:var(--ink);width:100%}
+.v2circle [role=status]:not(:empty){background:var(--sky);padding:12px}

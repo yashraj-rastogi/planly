@@ -22,6 +22,7 @@ const loading = () => (
     Loading…
   </p>
 );
+const Circle = dynamic(()=>import("./circle"),{loading});
 const Contact = dynamic(() => import("./support").then((m) => m.Contact), {
   loading,
 });
@@ -333,7 +334,7 @@ export default function Account() {
       {path==="/week"?<Week pairId={user.uid} pairedAt={since} people={[{uid:user.uid,name:"You",zone}]}/>:
        path==="/backlog"?<Backlog {...props}/>:
        path==="/settings"?<section className="account"><h1>Settings</h1><Preferences uid={user.uid}/><InstallHelp/><DeleteAccount user={user}/></section>:
-       path==="/pair"||path==="/partner"?<section className="account">Your personal plan is ready.</section>:
+       path==="/pair"||path==="/partner"?<Circle key={session.personal.epoch} user={user} circle={circle}/>:
        <>{!circle&&<aside className="panel"><strong>Solo</strong> · Start with one task. Your plan stays yours when you join or leave a circle.</aside>}<Planner {...props}/></>}
     </div>
   }

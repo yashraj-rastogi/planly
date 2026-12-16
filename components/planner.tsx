@@ -1560,7 +1560,7 @@ function Recovery({epoch,
 }: {
   user: User;
   pairId: string;
-  today: string;
+  epoch?:number; today: string;
 }) {
   const [items, list] = useState<Entry[]>();
   const ids = items?.map((t) => t.sourceTaskId) ?? [];
