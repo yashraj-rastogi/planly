@@ -10,6 +10,7 @@
     "test:v2": "node --test v2.test.mjs",
     "test": "npm run test:v2 && firebase emulators:exec --project demo-planlyyy --only auth,firestore \"node --test dates.test.mjs offline-queue.test.mjs firestore.rules.test.ts\"",
     "emulators": "firebase emulators:start --project demo-planlyyy",
+    "check:beta": "node scripts/check-beta.mjs",
     "test:pilot": "firebase emulators:exec --project demo-planlyyy --only auth,firestore \"node --test migration.test.mjs && node --test circle.test.mjs\""
   },
   "dependencies": {
