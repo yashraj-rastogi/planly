@@ -1,3 +1,4 @@
+import {leave} from "../../../../lib/v2/circles";
 import { erasePhotos } from "../../../../lib/proofs";
 import { guard } from "../../../../lib/guard";
 import { FieldValue, type Query } from "firebase-admin/firestore";
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
           const profiles = await tx.getAll(
             ...members.map((id) => db.collection("users").doc(id)),
           );
+          if(profile.get("circle"))await leave(db,tx,uid,profile.data()!);
           for (const p of profiles)
             if (p.id !== uid && p.get("pairId") === id)
               tx.update(p.ref, { pairId: null });
@@ -41,8 +43,8 @@ export async function POST(request: Request) {
           });
           tx.update(pair, { state: "closed", memberIds: [], members: {} });
           tx.delete(db.collection("invites").doc(data.inviteCode));
-        }
-      }
+        }else if(profile.get("circle"))await leave(db,tx,uid,profile.data()!);
+      }else if(profile.get("circle"))await leave(db,tx,uid,profile.data()!);
       tx.set(job, { pending: true });
       tx.set(me, { deleting: true, pairId: null });
     });
@@ -55,6 +57,9 @@ export async function POST(request: Request) {
         await batch.commit();
       }
     }
+    for(const name of ["blocks","reports"])for(const field of ["by","target"])await purge(db.collection(name).where(field,"==",uid));
+    await purge(db.collection("requests").where("members","array-contains",uid));
+    await purge(db.collection("circleCodes").where("uid","==",uid));
     await db.recursiveDelete(db.collection("plans").doc(uid));
     await erasePhotos(db, uid);
     await purge(db.collection("invites").where("createdBy", "==", uid));

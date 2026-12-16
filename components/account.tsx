@@ -108,7 +108,7 @@ export default function Account() {
   const [pending, pause] = useState<User | null>(null);
   const [session, set] = useState<{
     user: User | null;
-    personal?:{zone:string;since:number;circle:string};
+    personal?:{zone:string;since:number;circle:string;epoch:number};
     pair: Pair | null;
   } | null>(null);
   const [error, report] = useState("");
@@ -181,7 +181,7 @@ export default function Account() {
                 return;
               }
               if(pilot){
-                set({user,pair:null,personal:{zone:snap.get("timezone"),since:snap.get("createdAt")?.toMillis()??Date.now(),circle:snap.get("circle")||""}});
+                set({user,pair:null,personal:{epoch:snap.get("epoch")??0,zone:snap.get("timezone"),since:snap.get("createdAt")?.toMillis()??Date.now(),circle:snap.get("circle")||""}});
                 return;
               }
               if (previous === snap.get("pairId") && previous !== undefined)
@@ -325,7 +325,7 @@ export default function Account() {
     );
   if(pilot && session.personal){
     const {zone,since,circle}=session.personal;
-    const props={user,zone,pairId:user.uid};
+    const props={user,zone,pairId:user.uid,epoch:session.personal.epoch};
     return <div key={user.uid}>
       <nav className="appnav flex-wrap" aria-label="Personal planner">
         {["today","partner","backlog","week","settings"].map(route=><Link key={route} href={"/"+route} aria-current={path==="/"+route?"page":undefined}>{route==="partner"?"Circle":route[0].toUpperCase()+route.slice(1)}</Link>)}

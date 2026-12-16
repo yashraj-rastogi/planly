@@ -51,7 +51,20 @@ export async function POST(req:Request){
  const target=key(data.target);
  const c=await loadCircle(db,tx,uid,me.circle);
  requireThat(!me.suspended&&target!==uid&&c?.ids.includes(target)&&["Keep going","Well done","Ready to check in?"].includes(data.text));
- tx.update(db.doc("circles/"+me.circle),{signals:{...c.signals,[target]:{text:data.text,at:Date.now()}}});
+ tx.update(db.doc("circles/"+me.circle),{signals:{...c!.signals,[target]:{text:data.text,at:Date.now()}}});
+ }else if(action==="block"||action==="report"){
+ const target=key(data.target);
+ requireThat(target!==uid);
+ const peer=await tx.get(db.doc("users/"+target));
+ requireThat(peer.exists&&!peer.get("deleting"));
+ if(action==="report"){
+ tx.create(db.collection("reports").doc(),{target,by:uid,reason:clean(data.reason,280),state:"open",at:Date.now()});
+ }else{
+ const requests=await tx.get(db.collection("requests").where("members","array-contains",uid));
+ if(me.circle && me.circle===peer.get("circle"))await leave(db,tx,uid,me);
+ for(const r of requests.docs)if(r.get("members").includes(target))tx.delete(r.ref);
+ tx.set(db.doc("blocks/"+blockKey(uid,target)),{by:uid,target});
+ }
  }else throw new Invalid("Unknown action.");
  return {ok:true};
  });

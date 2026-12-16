@@ -28,6 +28,7 @@ import {
 } from "../lib/offline-queue";
 
 type Props = {
+  epoch?:number;
   partner?: { uid: string; zone: string; name: string };
   user: User;
   pairId: string;
@@ -245,7 +246,7 @@ function Daily({
   localToday,
   online,
   zone,
-  partner,
+  partner,epoch,
   onSwitchToday,
 }: Props & {
   date: string;
@@ -322,7 +323,6 @@ function Daily({
             sendWithStatus(user, {
               action: entry.action,
               ...entry.payload,
-              ...(pilot && "titleVisible" in entry.payload ? {titleVisible:false}:{}),
               date: entry.date,
               pairId: entry.pairId,
               requestId: entry.requestId,
@@ -447,7 +447,7 @@ function Daily({
     lastRoutine.current = key;
     let live = true;
     send(user, {
-      action: "reconcile",
+      action: "reconcile",shareEpoch:epoch,
       date,
       pairId,
       requestId: crypto.randomUUID(),
@@ -460,7 +460,7 @@ function Daily({
     return () => {
       live = false;
     };
-  }, [online, rest, committed, revision, series, date, pairId, user, retry]);
+  }, [online, rest, committed, revision, series, date, pairId, user, retry,epoch]);
   function reset() {
     replacing(false);
     fill({ ...blank, titleVisible: defaultVisible });
@@ -503,6 +503,7 @@ function Daily({
       edit({ ...target, revision });
       return;
     }
+    if(pilot)data={...data,shareEpoch:epoch};
     const requestId = crypto.randomUUID();
     const label = describeAction(action, data);
     if (!online && queueable.has(action)) {
@@ -1548,11 +1549,11 @@ type Entry = {
   originalDate: string;
   backlogSince: string;
 };
-export function Backlog({ user, pairId, zone }: Omit<Props, "partner">) {
+export function Backlog({ user, pairId, zone, epoch }: Omit<Props, "partner">) {
   const today = useCalendar(zone);
-  return <Recovery key={today + pairId} {...{ user, pairId, today }} />;
+  return <Recovery key={today + pairId} {...{ user, pairId, today,epoch }} />;
 }
-function Recovery({
+function Recovery({epoch,
   user,
   pairId,
   today,
@@ -1617,7 +1618,7 @@ function Recovery({
     try {
       await send(user, {
         action,
-        sourceTaskId,
+        sourceTaskId,shareEpoch:epoch,
         date: today,
         pairId,
         expectedRevision: day.revision,

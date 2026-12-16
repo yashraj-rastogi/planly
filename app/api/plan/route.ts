@@ -186,10 +186,10 @@ export async function POST(req: Request) {
           tx.create(tasks.doc(id), {
             ...shared,
             ...lineage,
+            ...(pilot ? {sharedCircle:data.shareEpoch===(profile.get("epoch")??0)?profile.get("circle")??null:null}:{}),
             status: "planned",
             doneAt: null,
             createdAt: now,
-            ...(pilot ? {sharedCircle:profile.get("circle")??null}:{}),
             addedAfterCommit: committed,
             changedAfterCommit: false,
           });
@@ -217,7 +217,6 @@ export async function POST(req: Request) {
             operation: action,
             result,
             createdAt: now,
-            ...(pilot ? {sharedCircle:profile.get("circle")??null}:{}),
           });
           return result;
         }
