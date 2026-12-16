@@ -1,5 +1,5 @@
 "use client";
-import {pilot} from "../lib/v2/config";
+import { pilot } from "../lib/v2/config";
 import dynamic from "next/dynamic";
 import { InstallHelp } from "./pwa";
 import { clearAccountQueue } from "../lib/offline-queue";
@@ -22,7 +22,7 @@ const loading = () => (
     Loading…
   </p>
 );
-const Circle = dynamic(()=>import("./circle"),{loading});
+const Circle = dynamic(() => import("./circle"), { loading });
 const Contact = dynamic(() => import("./support").then((m) => m.Contact), {
   loading,
 });
@@ -109,7 +109,7 @@ export default function Account() {
   const [pending, pause] = useState<User | null>(null);
   const [session, set] = useState<{
     user: User | null;
-    personal?:{zone:string;since:number;circle:string;epoch:number};
+    personal?: { zone: string; since: number; circle: string; epoch: number };
     pair: Pair | null;
   } | null>(null);
   const [error, report] = useState("");
@@ -181,8 +181,17 @@ export default function Account() {
                 pause(user);
                 return;
               }
-              if(pilot){
-                set({user,pair:null,personal:{epoch:snap.get("epoch")??0,zone:snap.get("timezone"),since:snap.get("createdAt")?.toMillis()??Date.now(),circle:snap.get("circle")||""}});
+              if (pilot) {
+                set({
+                  user,
+                  pair: null,
+                  personal: {
+                    epoch: snap.get("epoch") ?? 0,
+                    zone: snap.get("timezone"),
+                    since: snap.get("createdAt")?.toMillis() ?? Date.now(),
+                    circle: snap.get("circle") || "",
+                  },
+                });
                 return;
               }
               if (previous === snap.get("pairId") && previous !== undefined)
@@ -251,15 +260,19 @@ export default function Account() {
     ? path
     : !session.user
       ? "/login"
-      : pilot ? path==="/login"?"/today":path : !session.pair
-        ? "/pair"
-        : session.pair.state === "waiting"
-          ? path === "/partner"
-            ? path
-            : "/pair"
-          : ["/partner", "/week", "/settings", "/backlog"].includes(path)
-            ? path
-            : "/today";
+      : pilot
+        ? path === "/login"
+          ? "/today"
+          : path
+        : !session.pair
+          ? "/pair"
+          : session.pair.state === "waiting"
+            ? path === "/partner"
+              ? path
+              : "/pair"
+            : ["/partner", "/week", "/settings", "/backlog"].includes(path)
+              ? path
+              : "/today";
   useEffect(() => {
     if (path === target || pending) return;
     const code = query();
@@ -298,7 +311,11 @@ export default function Account() {
     return (
       <section className="notice">
         <h1>Welcome to planlyyy</h1>
-        <p>{pilot?"Start with your own plan. You can invite someone later.":"Sign in to connect with your study partner."}</p>
+        <p>
+          {pilot
+            ? "Start with your own plan. You can invite someone later."
+            : "Sign in to connect with your study partner."}
+        </p>
         <button
           className="button"
           disabled={busy}
@@ -324,19 +341,59 @@ export default function Account() {
         <Link href="/">← Back to planlyyy</Link>
       </section>
     );
-  if(pilot && session.personal){
-    const {zone,since,circle}=session.personal;
-    const props={user,zone,pairId:user.uid,epoch:session.personal.epoch};
-    return <div key={user.uid}>
-      <nav className="appnav flex-wrap" aria-label="Personal planner">
-        {["today","partner","backlog","week","settings"].map(route=><Link key={route} href={"/"+route} aria-current={path==="/"+route?"page":undefined}>{route==="partner"?"Circle":route[0].toUpperCase()+route.slice(1)}</Link>)}
-      </nav>
-      {path==="/week"?<Week pairId={user.uid} pairedAt={since} people={[{uid:user.uid,name:"You",zone}]}/>:
-       path==="/backlog"?<Backlog {...props}/>:
-       path==="/settings"?<section className="account"><h1>Settings</h1><Preferences uid={user.uid}/><InstallHelp/><DeleteAccount user={user}/></section>:
-       path==="/pair"||path==="/partner"?<Circle key={session.personal.epoch} user={user} circle={circle}/>:
-       <>{!circle&&<aside className="panel"><strong>Solo</strong> · Start with one task. Your plan stays yours when you join or leave a circle.</aside>}<Planner {...props}/></>}
-    </div>
+  if (pilot && session.personal) {
+    const { zone, since, circle } = session.personal;
+    const props = {
+      user,
+      zone,
+      pairId: user.uid,
+      epoch: session.personal.epoch,
+    };
+    return (
+      <div key={user.uid}>
+        <nav className="appnav flex-wrap" aria-label="Personal planner">
+          {["today", "partner", "backlog", "week", "settings"].map((route) => (
+            <Link
+              key={route}
+              href={"/" + route}
+              aria-current={path === "/" + route ? "page" : undefined}
+            >
+              {route === "partner"
+                ? "Circle"
+                : route[0].toUpperCase() + route.slice(1)}
+            </Link>
+          ))}
+        </nav>
+        {path === "/week" ? (
+          <Week
+            pairId={user.uid}
+            pairedAt={since}
+            people={[{ uid: user.uid, name: "You", zone }]}
+          />
+        ) : path === "/backlog" ? (
+          <Backlog {...props} />
+        ) : path === "/settings" ? (
+          <section className="account">
+            <h1>Settings</h1>
+            <Preferences uid={user.uid} />
+            <InstallHelp />
+            <DeleteAccount user={user} />
+          </section>
+        ) : path === "/pair" || path === "/partner" ? (
+          <Circle key={session.personal.epoch} user={user} circle={circle} />
+        ) : (
+          <>
+            {!circle && (
+              <aside className="panel">
+                <strong>Solo</strong> · Start with one task. Your plan stays
+                yours when you join or leave a circle.
+              </aside>
+            )}
+            <Planner {...props} />
+          </>
+        )}
+      </div>
+    );
   }
   const partnerId = pair?.memberIds.find((id) => id !== user.uid);
   if (pair?.state === "active" && partnerId)

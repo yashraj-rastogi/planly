@@ -8,7 +8,12 @@ export async function sweep(db: Firestore, uid: string, pairId: string) {
   const me = db.collection("users").doc(uid),
     pair = db.collection(workspace).doc(pairId);
   const profile = await me.get();
-  if (pilot ? uid!==pairId || !profile.exists || profile.get("deleting") : profile.get("pairId") !== pairId) return;
+  if (
+    pilot
+      ? uid !== pairId || !profile.exists || profile.get("deleting")
+      : profile.get("pairId") !== pairId
+  )
+    return;
   const today = localDay(profile.get("timezone"));
   const open = await pair
     .collection("days")
@@ -21,9 +26,14 @@ export async function sweep(db: Firestore, uid: string, pairId: string) {
     await db.runTransaction(async (tx) => {
       const [owner, membership, day] = await tx.getAll(me, pair, record.ref);
       if (
-        (pilot ? uid!==pairId || !owner.exists || owner.get("deleting") || membership.get("ownerId")!==uid : owner.get("pairId") !== pairId ||
-        membership.get("state") !== "active" ||
-        !membership.get("memberIds").includes(uid)) ||
+        (pilot
+          ? uid !== pairId ||
+            !owner.exists ||
+            owner.get("deleting") ||
+            membership.get("ownerId") !== uid
+          : owner.get("pairId") !== pairId ||
+            membership.get("state") !== "active" ||
+            !membership.get("memberIds").includes(uid)) ||
         !day.exists ||
         day.get("finalized")
       )

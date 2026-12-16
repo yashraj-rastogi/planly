@@ -1,9 +1,14 @@
+import {pilot} from "../../lib/v2/config";
 import { pageMeta } from "../../lib/site";
 import Notice from "../../components/notice";
 
 export const metadata = pageMeta("/privacy");
 
 export default function Page() {
+  if(pilot)return <Notice title="Privacy · v2 pilot">
+  Google sign-in supplies your name, email and profile photo to Firebase. Your local timezone sets day boundaries. Solo tasks, reflections and proof photos are private. Photos expire after 48 hours and are removed by scheduled cleanup. After joining, existing members can see your alias, new task categories, status, scores and titles you choose to share. Earlier tasks stay private to new members. Leaving ends access to the shared view. Previously viewed information may have been copied.
+  Adults can opt into a seven-day listing for eligible signed-in participants. Include no contact details. Invitations and introductions are visible to proposed members. Use Report or Block for unwanted contact. Moderators can review report text and the reported account ID. Reviewed reports are scheduled for removal after 30 days. Use the support link for appeals. Offline changes are saved in this browser. Delete your account in Settings to remove personal records.
+  </Notice>;
   return (
     <Notice title="Privacy">
       The sample checklist stays in your browser tab and resets on reload. When

@@ -76,7 +76,7 @@ export async function POST(req: Request) {
       action === "proof" ? "photo" : "write",
     );
     if (blocked) return blocked;
-    if(pilot && pairId!==uid)fail(403,"Private plan.");
+    if (pilot && pairId !== uid) fail(403, "Private plan.");
     const pair = db.collection(workspace).doc(pairId),
       me = db.collection("users").doc(uid);
     const tasks = pair.collection("tasks"),
@@ -96,8 +96,10 @@ export async function POST(req: Request) {
     if (action === "sweep") {
       const member = await pair.get();
       if (
-        pilot ? member.get("ownerId")!==uid : member.get("state") !== "active" ||
-        !member.get("memberIds")?.includes(uid)
+        pilot
+          ? member.get("ownerId") !== uid
+          : member.get("state") !== "active" ||
+            !member.get("memberIds")?.includes(uid)
       )
         fail(403, "Pair unavailable.");
       await sweep(db, uid, pairId);
@@ -106,9 +108,13 @@ export async function POST(req: Request) {
     const result = await db.runTransaction(async (tx) => {
       const [membership, profile, prior] = await tx.getAll(pair, me, receipt);
       if (
-        pilot ? membership.get("ownerId")!==uid || !profile.exists || profile.get("deleting") : membership.get("state") !== "active" ||
-        !membership.get("memberIds")?.includes(uid) ||
-        profile.get("pairId") !== pairId
+        pilot
+          ? membership.get("ownerId") !== uid ||
+            !profile.exists ||
+            profile.get("deleting")
+          : membership.get("state") !== "active" ||
+            !membership.get("memberIds")?.includes(uid) ||
+            profile.get("pairId") !== pairId
       )
         fail(403, "This pair is no longer active.");
       if (prior.exists) {
@@ -186,7 +192,14 @@ export async function POST(req: Request) {
           tx.create(tasks.doc(id), {
             ...shared,
             ...lineage,
-            ...(pilot ? {sharedCircle:data.shareEpoch===(profile.get("epoch")??0)?profile.get("circle")??null:null}:{}),
+            ...(pilot
+              ? {
+                  sharedCircle:
+                    data.shareEpoch === (profile.get("epoch") ?? 0)
+                      ? (profile.get("circle") ?? null)
+                      : null,
+                }
+              : {}),
             status: "planned",
             doneAt: null,
             createdAt: now,

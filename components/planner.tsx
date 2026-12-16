@@ -28,7 +28,7 @@ import {
 } from "../lib/offline-queue";
 
 type Props = {
-  epoch?:number;
+  epoch?: number;
   partner?: { uid: string; zone: string; name: string };
   user: User;
   pairId: string;
@@ -199,7 +199,7 @@ export default function Planner(props: Props) {
           <span className="eyebrow">{readable(date)}</span>
           <h1 className="plannerTitle">{next ? "Tomorrow" : "Today"}</h1>
         </div>
-        <Link href="/partner">{pilot?"My circle ↗":"My partner ↗"}</Link>
+        <Link href="/partner">{pilot ? "My circle ↗" : "My partner ↗"}</Link>
       </div>
       {!online && (
         <div className="panel offlineBanner" role="status">
@@ -246,7 +246,8 @@ function Daily({
   localToday,
   online,
   zone,
-  partner,epoch,
+  partner,
+  epoch,
   onSwitchToday,
 }: Props & {
   date: string;
@@ -276,7 +277,7 @@ function Daily({
     pairId,
     "reactions",
     "kind",
-    pilot?[]:savedTasks?.map((t) => t.id) ?? [],
+    pilot ? [] : (savedTasks?.map((t) => t.id) ?? []),
   );
   const [proofs, links] = useState<Record<string, string>>({});
   const [titles, privateList] = useState<Record<string, string>>({});
@@ -447,7 +448,8 @@ function Daily({
     lastRoutine.current = key;
     let live = true;
     send(user, {
-      action: "reconcile",shareEpoch:epoch,
+      action: "reconcile",
+      shareEpoch: epoch,
       date,
       pairId,
       requestId: crypto.randomUUID(),
@@ -460,7 +462,18 @@ function Daily({
     return () => {
       live = false;
     };
-  }, [online, rest, committed, revision, series, date, pairId, user, retry,epoch]);
+  }, [
+    online,
+    rest,
+    committed,
+    revision,
+    series,
+    date,
+    pairId,
+    user,
+    retry,
+    epoch,
+  ]);
   function reset() {
     replacing(false);
     fill({ ...blank, titleVisible: defaultVisible });
@@ -503,7 +516,7 @@ function Daily({
       edit({ ...target, revision });
       return;
     }
-    if(pilot)data={...data,shareEpoch:epoch};
+    if (pilot) data = { ...data, shareEpoch: epoch };
     const requestId = crypto.randomUUID();
     const label = describeAction(action, data);
     if (!online && queueable.has(action)) {
@@ -752,7 +765,9 @@ function Daily({
             <Score name="You" day={day} items={tasks} date={date} zone={zone} />
             {partner && <PartnerDrafts compact pairId={pairId} {...partner} />}
           </div>
-          {partner && <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />}
+          {partner && (
+            <Nudges compact uid={uid} pairId={pairId} partner={partner.uid} />
+          )}
           {preview?.action === "add" && (
             <article className="draft" role="status">
               {String(preview.data.title)} · Saving…
@@ -891,12 +906,14 @@ function Daily({
                         }
                       />
                     )}
-                    {!pilot && <Reaction
-                      kind={reactions.values[t.id] ?? ""}
-                      failed={reactions.failed}
-                      pairId={pairId}
-                      taskId={t.id}
-                    />}
+                    {!pilot && (
+                      <Reaction
+                        kind={reactions.values[t.id] ?? ""}
+                        failed={reactions.failed}
+                        pairId={pairId}
+                        taskId={t.id}
+                      />
+                    )}
                     {today && t.status !== "dropped" && (
                       <button
                         className="tick"
@@ -1118,9 +1135,17 @@ function Daily({
                   fill({ ...form, titleVisible: e.target.checked })
                 }
               />
-              {pilot?"Allow this title in my circle":"Show title to partner"}
+              {pilot
+                ? "Allow this title in my circle"
+                : "Show title to partner"}
             </label>
-            {!form.titleVisible && <p>{pilot?"Circle members can see the category on shared tasks.":"Your partner still sees the category."}</p>}
+            {!form.titleVisible && (
+              <p>
+                {pilot
+                  ? "Circle members can see the category on shared tasks."
+                  : "Your partner still sees the category."}
+              </p>
+            )}
             {!target?.task && (
               <fieldset>
                 <legend>Repeat</legend>
@@ -1551,16 +1576,18 @@ type Entry = {
 };
 export function Backlog({ user, pairId, zone, epoch }: Omit<Props, "partner">) {
   const today = useCalendar(zone);
-  return <Recovery key={today + pairId} {...{ user, pairId, today,epoch }} />;
+  return <Recovery key={today + pairId} {...{ user, pairId, today, epoch }} />;
 }
-function Recovery({epoch,
+function Recovery({
+  epoch,
   user,
   pairId,
   today,
 }: {
   user: User;
   pairId: string;
-  epoch?:number; today: string;
+  epoch?: number;
+  today: string;
 }) {
   const [items, list] = useState<Entry[]>();
   const ids = items?.map((t) => t.sourceTaskId) ?? [];
@@ -1618,7 +1645,8 @@ function Recovery({epoch,
     try {
       await send(user, {
         action,
-        sourceTaskId,shareEpoch:epoch,
+        sourceTaskId,
+        shareEpoch: epoch,
         date: today,
         pairId,
         expectedRevision: day.revision,
@@ -1957,9 +1985,11 @@ function ProofForm({
         defaultValue={savedScore ?? ""}
       />
       <p>
-        {pilot?"Photos stay private. Scores on shared tasks are visible.":titleVisible
-          ? "Your partner can see both the photo and score."
-          : "Only the score is shared while the title is hidden."}{" "}
+        {pilot
+          ? "Photos stay private. Scores on shared tasks are visible."
+          : titleVisible
+            ? "Your partner can see both the photo and score."
+            : "Only the score is shared while the title is hidden."}{" "}
         Photos expire 48 hours after upload.
       </p>
       {!online && <p role="status">Reconnect to save a proof photo.</p>}

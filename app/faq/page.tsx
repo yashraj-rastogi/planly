@@ -1,9 +1,14 @@
+import {pilot} from "../../lib/v2/config";
 import Link from "next/link";
 import { pageMeta } from "../../lib/site";
 
 export const metadata = pageMeta("/faq");
 
-const questions = [
+const questions = pilot?[
+ ["Can I plan alone?","Yes. Start in Today. You keep your plans when you leave a circle."],
+ ["How do I join a circle?","Save an alias in Circle, share a private code and approve the request. If enabled, adults can also find people in Discover. Every member must approve additions, up to five people."],
+ ["What stays private?","Earlier tasks stay private to new members. New tasks share categories, progress, scores and optional titles. Reflections and proof photos stay private."]
+ ]:[
   ["What is planlyyy?", "A free web app for two study partners. Each person sets a daily plan, marks tasks complete and reviews progress with the other person."],
   ["Can I find a study partner here?", "Bring a friend you already know. The current app pairs two people by invitation. There is no public partner directory, group mode or full solo planner. You can try the sample checklist without signing in."],
   ["How do we pair up?", "Both of you sign in with Google. One person creates an invitation and privately shares the link or code. The other opens the link or enters the code to join."],
