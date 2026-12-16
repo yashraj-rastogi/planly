@@ -205,6 +205,21 @@ test("v2 staging lifecycle", async (t) => {
   await call(a, "reports", {}, 409);
   const mod = await account("moderator");
   await call(mod, "session", { timezone: "UTC" }, 200, "pair/session");
+  const checkIn = { outcome: "Yes", barrier: "Different schedules" };
+  await call(a, "feedbackTotals", {}, 409);
+  await call(a, "feedbackSave", { ...checkIn, outcome: "invalid" }, 409);
+  await call(a, "feedbackSave", { ...checkIn, mode: "Solo" });
+  assert.equal((await call(a, "feedbackRead")).response.mode, "Group");
+  assert.equal((await call(b, "feedbackRead")).response, null);
+  await assertFails(b.db.doc("pilotFeedback/" + a.uid).get());
+  await call(a, "feedbackSave", { ...checkIn, outcome: "No" });
+  const results = await call(mod, "feedbackTotals");
+  assert.equal(results.responses, 1);
+  assert.equal(results.outcomes.find(o => o.label === "No").count, 1);
+  assert.equal(JSON.stringify(results).includes(a.uid), false);
+  await call(a, "feedbackRemove");
+  assert.equal((await call(mod, "feedbackTotals")).responses, 0);
+  await call(a, "feedbackSave", checkIn);
   const { reports } = await call(mod, "reports");
   assert.equal(reports.length, 1);
   await call(mod, "resolve", { id: reports[0].id });
@@ -222,6 +237,7 @@ test("v2 staging lifecycle", async (t) => {
   await approve(f);
   assert.equal((await state(f)).members.find((m) => m.id === a.uid).total, 0);
   await call(a, "delete", {}, 200, "account/delete");
+  assert.equal((await call(mod, "feedbackTotals")).responses, 0);
   assert.equal((await state(f)).members.length, 0);
   await env.withSecurityRulesDisabled(async (ctx) =>
     assert.equal((await ctx.firestore().doc(privatePath).get()).exists, false),
