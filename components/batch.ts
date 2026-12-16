@@ -1,4 +1,5 @@
 "use client";
+import { workspace } from "../lib/v2/config";
 import {
   collection,
   documentId,
@@ -30,7 +31,7 @@ export function useBatch(
     for (let i = 0; i < selected.length; i += 30) {
       const chunk = selected.slice(i, i + 30);
       const q = query(
-        collection(firebaseClient().db, "pairs", pair, group),
+        collection(firebaseClient().db, workspace, pair, group),
         where(documentId(), "in", chunk),
         ...(owner ? [where("ownerId", "==", owner)] : []),
       );

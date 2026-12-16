@@ -1,4 +1,5 @@
 "use client";
+import { pilot, workspace } from "../lib/v2/config";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -161,7 +162,7 @@ function WeekData({
   const first = shift(new Date(pairedAt).toISOString().slice(0, 10), -1);
   const memberKey = JSON.stringify(people.map((p) => p.uid));
   useEffect(() => {
-    const pair = doc(firebaseClient().db, "pairs", pairId);
+    const pair = doc(firebaseClient().db, workspace, pairId);
     let live = true;
     const days = collection(pair, "days");
     const range = (from: string, to: string) =>
@@ -398,7 +399,7 @@ export function Preferences({ uid }: { uid: string }) {
             }
           }}
         />
-        Show new task titles to my partner
+        {pilot?"Show new task titles to my circle":"Show new task titles to my partner"}
       </label>
       <p>
         Existing tasks and routines keep their visibility. Hidden titles also

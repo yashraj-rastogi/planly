@@ -16,6 +16,8 @@ function init() {
   };
   if (Object.values(config).some((v) => !v))
     throw Error("Missing Firebase web configuration");
+  if (process.env.NEXT_PUBLIC_PLANLY_V2 === "on" && config.projectId !== "demo-planlyyy" && !config.projectId?.endsWith("-staging"))
+    throw Error("V2 requires isolated staging");
   const app = initializeApp(config);
   const site = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY;
   const check =

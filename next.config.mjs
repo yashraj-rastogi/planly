@@ -3,6 +3,7 @@ export default {
   poweredByHeader: false,
   async headers() {
     return [
+      ...(process.env.NEXT_PUBLIC_PLANLY_V2==="on"?[{source:"/:path*",headers:[{key:"X-Robots-Tag",value:"noindex, nofollow"}]}]:[]),
       {
         source: "/:path*",
         headers: [

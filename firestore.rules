@@ -52,9 +52,16 @@ service cloud.firestore {
       && request.resource.data.kind in ['Keep going','Well done',"You've got this",'Almost there'];
     allow delete: if partnerTask() && resource.data.senderUid == request.auth.uid;
   }
+  match /plans/{uid}/{kind}/{id} {
+    allow read: if request.auth != null && request.auth.uid == uid
+      && kind in ['days','tasks','taskTitles','commitments','backlog']
+      && exists(/databases/$(database)/documents/users/$(uid))
+      && !exists(/databases/$(database)/documents/deletions/$(uid));
+  }
   function active(id) {
     let p = get(/databases/$(database)/documents/pairs/$(id)).data;
     return request.auth != null && p.state == "active" && request.auth.uid in p.memberIds
+      && !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("v2Imported",false)
       && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pairId == id;
   }
   match /users/{uid}/routines/{id} { allow read: if request.auth != null && request.auth.uid == uid; }
@@ -74,6 +81,7 @@ service cloud.firestore {
     allow get: if request.auth != null
       && resource.data.state in ['waiting','active']
       && request.auth.uid in resource.data.memberIds
+      && !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("v2Imported",false)
       && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pairId == pairId;
   }
  }

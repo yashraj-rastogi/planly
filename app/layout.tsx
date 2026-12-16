@@ -1,3 +1,4 @@
+import {pilot} from "../lib/v2/config";
 import Diagnostics from "../components/diagnostics";
 import Shell from "../components/shell";
 import { ServiceWorkerRegister } from "../components/pwa";
@@ -64,9 +65,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Link href="/faq">FAQ</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
-          <Diagnostics />
+          {!pilot && <Diagnostics />}
         </footer>
-        <Analytics />
+        {!pilot && <Analytics />}
       </body>
     </html>
   );

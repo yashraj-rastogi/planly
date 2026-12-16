@@ -1,3 +1,5 @@
+import { studyWindow } from "../../../../lib/v2/study";
+import { pilot, workspace } from "../../../../lib/v2/config";
 import {guard} from "../../../../lib/guard";
 import { randomInt } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -51,8 +53,18 @@ export async function POST(
           return { deleting: true };
         fail(409, "Finish account deletion first.");
       }
+      if(pilot && action!=="session")fail(409,"Use Circle in this build.");
       if (action === "membership") return { pairId: profile?.pairId ?? null };
       if (action === "session") {
+        if(pilot){
+          const plan=db.collection(workspace).doc(uid);
+          const snap=await tx.get(plan);
+          if(profile?.pairId && (snap.get("sourcePair")!==profile.pairId || !snap.get("complete")))fail(409,"Finish staging import first.");
+          const study = profile?.pilotStudy;
+          if (study && !study.returned && studyWindow(study.start, Date.now()).seventh)
+            tx.update(me, { "pilotStudy.returned": true });
+          if(!snap.exists)tx.create(plan,{ownerId:uid,createdAt:now});
+        }
         if (!profile) {
           const timezone = data.timezone;
           if (typeof timezone !== "string" || timezone.length > 80)
@@ -68,7 +80,7 @@ export async function POST(
             email: user.email || "",
             timezone,
             createdAt: now,
-            defaultTitleVisible: true,
+            defaultTitleVisible: !pilot,
             pairId: null,
           });
         }
