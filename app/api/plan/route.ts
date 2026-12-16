@@ -1,3 +1,4 @@
+import { studyWindow } from "../../../lib/v2/study";
 import { pilot, workspace } from "../../../lib/v2/config";
 import { guard } from "../../../lib/guard";
 import { upload } from "../../../lib/proofs";
@@ -165,6 +166,7 @@ export async function POST(req: Request) {
         const key = originals.includes(id) ? "doneCount" : "extraDone";
         patch[key] = (current?.[key] ?? 0) + delta;
       }
+      let addedTask = false;
       function save(
         id: string,
         input: DocumentData,
@@ -172,6 +174,7 @@ export async function POST(req: Request) {
         editing = false,
         lineage: { sourceTaskId: string; backlogSince: string } | null = null,
       ) {
+        if (!editing) addedTask = true;
         const f = fields(input);
         const shared = {
           ...f,
@@ -460,6 +463,9 @@ export async function POST(req: Request) {
         }
         ids.push(ref.id);
       } else fail(400, "Unsupported plan action.");
+      const study = profile.get("pilotStudy");
+      if (pilot && addedTask && study && !study.task && studyWindow(study.start, Date.now()).first)
+        tx.update(me, { "pilotStudy.task": true });
       const answer = { revision: revision + 1, ids };
       tx.set(
         day,

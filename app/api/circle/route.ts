@@ -1,3 +1,4 @@
+import { summarize, type Study } from "../../../lib/v2/study";
 import { answer, totals, type Answer } from "../../../lib/v2/feedback";
 import { randomBytes } from "node:crypto";
 import { firebaseAdmin } from "../../../lib/firebase-admin";
@@ -60,6 +61,21 @@ export async function POST(req: Request) {
       const ref = db.doc("users/" + uid);
       const me = (await tx.get(ref)).data();
       requireThat(me && !me.deleting);
+      if (action === "study") {
+        requireThat(typeof data.enable === "boolean");
+        if (!data.enable) tx.update(ref, { pilotStudy: null });
+        else if (!me.pilotStudy)
+          tx.update(ref, { pilotStudy: { start: Date.now(), solo: !me.circle } });
+        return { ok: true };
+      }
+      if (action === "studyTotals") {
+        requireThat(moderator, "Moderator access required.");
+        const snapshot = await tx.get(db.collection("users")
+          .where("pilotStudy.start", ">", 0).select("pilotStudy").limit(201));
+        requireThat(snapshot.size <= 200, "Pilot exceeded 200 participants.");
+        const rows = snapshot.docs.map(d => d.get("pilotStudy") as Study);
+        return { enrolled: rows.length, metrics: summarize(rows, Date.now()) };
+      }
       const feedback = db.collection("pilotFeedback").doc(uid);
       if (action === "feedbackRead")
         return { response: (await tx.get(feedback)).data() ?? null };
@@ -100,6 +116,7 @@ export async function POST(req: Request) {
           }));
         return {
           moderator,
+          enrolled: !!me.pilotStudy,
           alias: me.alias || "",
           adult: !!me.adult,
           listing: me.listing?.expires > Date.now() ? me.listing : null,

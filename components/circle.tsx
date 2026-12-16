@@ -38,6 +38,7 @@ type RequestRow = {
   mode: string;
 };
 type State = {
+  enrolled: boolean;
   moderator: boolean;
   members: Member[];
   alias: string;
@@ -86,6 +87,8 @@ export default function Circle({
   >([]);
   const [response, showResponse] = useState<Answer | null>();
   const [summary, showSummary] = useState<ReturnType<typeof totals>>();
+  type StudyReport = { enrolled: number; metrics: { label: string; count: number; total: number }[] };
+  const [study, showStudy] = useState<StudyReport>();
   const [tab, select] = useState("Circle");
   const refresh = useCallback(async () => {
     try {
@@ -123,6 +126,12 @@ export default function Circle({
     lock(true);
     say("");
     try {
+      if (action === "studyTotals") {
+        showStudy(undefined);
+        showStudy(await call<StudyReport>(user, action));
+        return;
+      }
+      if (action === "study") showStudy(undefined);
       if (action === "feedbackTotals") {
         showSummary(undefined);
         showSummary(await call<ReturnType<typeof totals>>(user, action));
@@ -154,6 +163,7 @@ export default function Circle({
       say(
         (
           {
+            study: data && "enable" in data && data.enable ? "Joined the study." : "Study data removed.",
             profile: "Profile saved.",
             send: "Request sent. Everyone must agree to join.",
             accept: "Approval saved.",
@@ -292,6 +302,24 @@ export default function Circle({
                   {response && <button type="button" onClick={() => run("feedbackRemove")}>Remove my check-in</button>}
                 </form>
               )}
+              <article>
+                <h2>Optional activity study</h2>
+                <p>From enrollment, we record your starting mode, whether you create a task within 24 hours and whether you return on day 7. No task text. Moderators see totals. Leaving erases your study data and keeps your check-in.</p>
+                <button onClick={() => run("study", { enable: !state.enrolled })}>
+                  {state.enrolled ? "Leave study and erase data" : "Join activity study"}
+                </button>
+              </article>
+              {state.moderator && <article>
+                <h2>Activity study</h2>
+                <button onClick={() => run("studyTotals")}>Load study results</button>
+                {study && <>
+                  <p>{study.enrolled} enrolled. Only completed observation windows count.</p>
+                  {study.metrics.map(m => <div key={m.label}>
+                    <strong>{m.label}</strong>
+                    <p>{m.total ? m.count + " of " + m.total + " · " + Math.round(100 * m.count / m.total) + "%" : "No eligible participants yet"}</p>
+                  </div>)}
+                </>}
+              </article>}
               {state.moderator && (
                 <article>
                   <h2>Pilot results</h2>

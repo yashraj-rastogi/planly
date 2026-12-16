@@ -72,3 +72,16 @@ test("pilot check-ins validate choices and count each submitted mode", () => {
   assert.equal(summary.barriers.find(r => r.label === "Different schedules").count, 4);
   assert.equal(totals([]).responses, 0);
 });
+
+import {studyWindow, summarize} from "./lib/v2/study.ts";
+
+test("activity study excludes partial windows and separates Solo starters", () => {
+  const day = 86400000;
+  assert.equal(studyWindow(0, day - 1).first, true);
+  assert.equal(studyWindow(0, day).first, false);
+  assert.equal(studyWindow(0, 7 * day).seventh, true);
+  assert.equal(studyWindow(0, 8 * day).seventh, false);
+  const report = summarize([{start: 0, task: true, solo: true, returned: true},
+    {start: 0}, {start: day}, {start: day * 8}], day * 8);
+  assert.deepEqual(report.map(m => [m.count,m.total]), [[1,3],[1,2],[1,1]]);
+});
