@@ -1,0 +1,60 @@
+import {randomBytes} from "node:crypto";
+import {firebaseAdmin} from "../../../lib/firebase-admin";
+import {guard} from "../../../lib/guard";
+import {pilot} from "../../../lib/v2/config";
+import {board} from "../../../lib/v2/board";
+import {saveProfile,search} from "../../../lib/v2/directory";
+import {Invalid,requireThat,key,leave,loadCircle,propose,respond,discover,groups,hour,blockKey,clean} from "../../../lib/v2/circles";
+const json=(body:object,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+export async function POST(req:Request){
+ if(!pilot)return json({},404);
+ try{
+ const {auth,db}=firebaseAdmin();
+ const token=req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
+ const identity=token&&await auth.verifyIdToken(token,true).catch(()=>null);
+ if(!identity||identity.firebase.sign_in_provider!=="google.com")return json({error:"Sign in again."},401);
+ const uid=identity.uid;
+ const data=await req.json().catch(()=>null);
+ requireThat(data && typeof data.action==="string"&&JSON.stringify(data).length<4096,"Invalid request.");
+ const action=data.action;
+ const blocked=await guard(req,db,uid,["send","code","report","signal"].includes(action)?"pair":"write");
+ if(blocked)return blocked;
+ const result=await db.runTransaction(async tx=>{
+ const ref=db.doc("users/"+uid);
+ const me=(await tx.get(ref)).data();
+ requireThat(me&&!me.deleting);
+ if(action==="state"){
+ const pending=await tx.get(db.collection("requests").where("members","array-contains",uid).limit(50));
+ const requests=pending.docs.filter(d=>d.get("expires")>Date.now()).map(d=>({id:d.id,nonce:d.get("nonce"),approved:d.get("approvals").includes(uid),sender:d.get("sender"),message:d.get("message"),aliases:d.get("aliases"),mode:d.get("mode")}));
+ return {alias:me.alias||"",adult:!!me.adult,listing:me.listing?.expires>Date.now()?me.listing:null,requests,discovery:discover(),groups:groups(),suspended:!!me.suspended,members:await board(db,tx,uid,me)};
+ }
+ if(action==="search")return search(db,tx,uid,me,data);
+ if(action==="profile")tx.update(ref,saveProfile(data,me));
+ else if(action==="unlist")tx.update(ref,{listing:null});
+ else if(action==="code"){
+ requireThat(!me.suspended&&me.alias,"Save your profile first.");
+ const code=randomBytes(12).toString("hex");
+ if(me.invite)tx.delete(db.doc("circleCodes/"+me.invite));
+ tx.create(db.doc("circleCodes/"+code),{uid,epoch:me.epoch??0,expires:Date.now()+24*hour});
+ tx.update(ref,{invite:code});return {code};
+ }else if(action==="revoke"){
+ if(me.invite)tx.delete(db.doc("circleCodes/"+me.invite));
+ tx.update(ref,{invite:null});
+ }else if(action==="send"){
+ requireThat(me.alias,"Save your profile first.");
+ await propose(db,tx,uid,me,data);
+ }else if(action==="accept"||action==="dismiss")await respond(db,tx,uid,data);
+ else if(action==="leave"){
+ requireThat(me.circle && data.circle===me.circle);
+ await leave(db,tx,uid,me);
+ }else if(action==="signal"){
+ const target=key(data.target);
+ const c=await loadCircle(db,tx,uid,me.circle);
+ requireThat(!me.suspended&&target!==uid&&c?.ids.includes(target)&&["Keep going","Well done","Ready to check in?"].includes(data.text));
+ tx.update(db.doc("circles/"+me.circle),{signals:{...c.signals,[target]:{text:data.text,at:Date.now()}}});
+ }else throw new Invalid("Unknown action.");
+ return {ok:true};
+ });
+ return json(result);
+ }catch(e){return e instanceof Invalid?json({error:e.message},409):json({error:"Unable to update. Refresh and retry."},503)}
+}
